@@ -25,8 +25,6 @@ on Lasna, Unichain Sepolia, and Base Sepolia. [Active testnet evidence](../docs/
 
 - [Workflow V2 factories](./workflows-v2.json)
 - [Published smoke receipts](./workflows-v2-smoke.json)
-- [Legacy factory records](https://github.com/zaikaman/Rulebook/blob/75dd7930d025d627dd08a7d4e8c25c881594f411/deployments/workflows-v2.json)
-- [Historical November 24 smoke receipts](https://github.com/zaikaman/Rulebook/blob/75dd7930d025d627dd08a7d4e8c25c881594f411/deployments/workflows-v2-smoke.json)
 
 ## Deploy and verify a testnet candidate
 

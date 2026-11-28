@@ -1,5 +1,36 @@
 # Submission evidence
 
+## Mainnet income sweep
+
+On November 28, 2026, a separate payer wallet sent 1.20 USDC to a Rulebook Vault on Unichain Mainnet. Reactive Mainnet detected the transfer and requested a callback. The callback confirmed the run and the Vault sent 0.20 USDC to the configured recipient. The workflow owner controlled the recipient for this demonstration.
+
+| Step       | Network          | Receipt                                                                                                                                      | Block    |
+| ---------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Origin     | Unichain Mainnet | [1.20 USDC into the Vault](https://uniscan.xyz/tx/0x3ef8d3f6b9f857b349e655b2e615a286658b33ec8820ea6a49f2b10ad49ec838)                        | 65124820 |
+| Reaction   | Reactive Mainnet | [Agent dispatch](https://reactscan.net/tx/0xbedbe8c898b1bf4a824eb39b32e3f390ebbcb0f1b237b025e08464b13dc156c5)                                | 10721537 |
+| Settlement | Unichain Mainnet | [Confirmed Vault callback and 0.20 USDC transfer](https://uniscan.xyz/tx/0x63737868a22d14643c94953666ad2bf90f3d4b25594f231f9814c57c52a02bc7) | 65124822 |
+
+The Agent’s `Dispatched` event identifies the origin transaction and log index. The Vault’s `Outcome` event contains the same run ID and a confirmed status. The USDC `Transfer` in the callback receipt records the payout.
+
+- Run ID `0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca`
+- Workflow ID `0xae1301f6db96f39b91e03564b03cbd9495dd6b86fca9704cf613981c59bd3b3f`
+- Program hash `0xc9d7f6d978ca54878294a584d07753fc3716aab467f992ad684dac251de21aee`
+
+| Network                 | Factory                                                                                                                  | Contract that ran the workflow                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Reactive Mainnet (1597) | [`0x835e1185187d75d71ff235f1b9f1cf44e82b713f`](https://reactscan.net/address/0x835e1185187d75d71ff235f1b9f1cf44e82b713f) | [`0x68F69958dadd623D451aa7F0E3039a212Da3f275`](https://reactscan.net/address/0x68F69958dadd623D451aa7F0E3039a212Da3f275) |
+| Unichain Mainnet (130)  | [`0x574bd216f4b19fec19df0d37d5dc399518452000`](https://uniscan.xyz/address/0x574bd216f4b19fec19df0d37d5dc399518452000)   | [`0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0`](https://uniscan.xyz/address/0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0)   |
+
+The deployed bytecode was checked against the compiled artifacts from the recorded source revision. [Agent factory deployment](https://reactscan.net/tx/0xe1154ebc2b262b5af25940d07994db228ab8c6c109ed9cff8dfe26b5524d7264) · [Vault factory deployment](https://uniscan.xyz/tx/0x926acfa386689821ce9fa0070a3e09ef02cc8a54fbdad3c3d94b0fe0645d705a) · [Deployed source](https://github.com/zaikaman/Rulebook/tree/8374e68e876c0a06ffdfa9802620feb29c26cd28/contracts/src/workflow/v2)
+
+After settlement, the owner revoked the Vault authorization, disabled the Agent workflow, and withdrew the remaining 1.00 USDC. [Revoke](https://uniscan.xyz/tx/0x61ecf13968864efc7f34134cf84717daf230cf553f55b489d48f2a9c95f73144) · [Disable](https://reactscan.net/tx/0x59836c669bce7a990ac9146f282e02e5c3ffcafc2061b9f4b97f2af6cff55993) · [Withdraw](https://uniscan.xyz/tx/0x0e99a7a337f170e8eb0a37f1db28d545fd274a1066a61f259741cb778d34aef8)
+
+## Base Mainnet deployment
+
+The Base Mainnet (8453) Vault factory was deployed from the same source revision and passed the same bytecode and configuration checks. The income-sweep receipt trail above was recorded on Unichain and Reactive Mainnet.
+
+[Base Vault factory 0x4ffaff13393e73e775c2d3160bc8036ba45123d5](https://basescan.org/address/0x4ffaff13393e73e775c2d3160bc8036ba45123d5) · [Factory creation receipt](https://basescan.org/tx/0x2efc2de62b9a0008b40b76a4726e36e5cb7d23310685e3c4e7ba8b5a6395d8a0)
+
 ## Active testnet deployment
 
 These are the contracts used in the November 28, 2026 testnet runs. The smoke wallets revoked and disabled the four workflows after verification. The public proofs remain available.
@@ -33,36 +64,6 @@ Amounts are in test USDC. Each proof opens without a wallet. The three explorer 
 
 The proof page numbers paths from one. The stored path index in the smoke record starts at zero, so stored path 1 appears as **Path 2** in Rulebook.
 
-## Historical Workflow V2 testnet verification · 24 November 2026
-
-These historical runs used an earlier Lasna and Unichain Sepolia deployment. They record all three income sweep outcomes, including the skip, as well as a scheduled buy.
-
-### Multi-path branching income sweep
-
-The income sweep workflow watches USDC transfers into the Vault (`0x95855cd060ef40B1212Eb1366365f3C925F300be`) linked to Agent `0x6bF114548E7A748c7E8ED736b0E80c07B01291F8`. The program checks incoming deposit size:
-
-- Path 1: Deposits >= 1.00 USDC send 0.20 USDC to the recipient.
-- Path 3: Deposits >= 0.25 USDC send 0.05 USDC to the recipient.
-- Path 4: Deposits < 0.25 USDC are skipped; no funds move and the workflow remains active.
-
-| Payment   | Path | Vault action     | Origin transfer                                                                                                  | Lasna react                                                                                                      | Unichain callback                                                                                                |
-| --------- | ---- | ---------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 1.20 USDC | 1    | Sent 0.20 USDC   | [0x714e…83f8](https://sepolia.uniscan.xyz/tx/0x714e0c157898d3a79b9e4ae3ab69f1dab6fa340eb0255d12053aac690fd983f8) | [0x03dc…2638](https://lasna.reactscan.net/tx/0x03dca7bb85b59ca005c20601f41f3e472e2a0bf3a58ab6a29d51d532fe192638) | [0xba91…099e](https://sepolia.uniscan.xyz/tx/0xba91dc7ea2e98b4acc03c3b322e810b08e5edc45685bfc21dc992a26dc25099e) |
-| 0.60 USDC | 3    | Sent 0.05 USDC   | [0x17ec…b9a8](https://sepolia.uniscan.xyz/tx/0x17ec5ee9fe16604548b664e3634aa26469bdf8354bad45902e511e4e56bbb9a8) | [0x49a0…89c8](https://lasna.reactscan.net/tx/0x49a056ef6e9168ca65ccdfb923c1d8769d494efe43e8f3942036a84ce18e89c8) | [0x6a4d…dc07](https://sepolia.uniscan.xyz/tx/0x6a4d944f3d0d9bd4e8561a01506e00db5a6e9baaac39c358399f92718dafdc07) |
-| 0.10 USDC | 4    | Skipped (0 sent) | [0x2396…bd60](https://sepolia.uniscan.xyz/tx/0x239630065d398b717bf19ac1d3c75c5b793f26bd8e9e54895fb1361e37a0bd60) | [0x2441…e422](https://lasna.reactscan.net/tx/0x2441cefd445348f64914787f76da66582e37bba2d643b0790e8de3f093c1e422) | [0xa7a5…6214](https://sepolia.uniscan.xyz/tx/0xa7a51f37fec05a39782a26feb3f60bb20e50d1840cf73a1ad3f1cb3032b66214) |
-
-### Scheduled execution
-
-On the same Agent `0x6bF114548E7A748c7E8ED736b0E80c07B01291F8` and Vault `0x95855cd060ef40B1212Eb1366365f3C925F300be`, a scheduled buy of 0.20 USDC:
-
-| Workflow      | Origin event                                                                                                                     | Lasna react                                                                                                                   | Destination callback                                                                                                             |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Scheduled buy | [Lasna Cron100, 06:30:33 UTC](https://lasna.reactscan.net/tx/0xa0dbed575f09181e3c3c62b83fc3a3cbdd6b76e68ff2aa330a39ccc61cfa10df) | [Next block, 06:30:34 UTC](https://lasna.reactscan.net/tx/0xc66cac219fbffefcac68212e1a984edc775d8e7c7936c497bd001900149d549c) | [Unichain swap, 06:30:36 UTC](https://sepolia.uniscan.xyz/tx/0xd377b1311e7aa8871e1c25bd3e46480e0da35944f25164d53d5674dd06a7005d) |
-
-The archived smoke file contains these November 24 receipts. [Historical smoke receipts](https://github.com/zaikaman/Rulebook/blob/75dd7930d025d627dd08a7d4e8c25c881594f411/deployments/workflows-v2-smoke.json)
-
----
-
 ## Verified automated evidence
 
 - **Contracts** — Foundry covers authorization, triggers, settlement, and weekly budget enforcement. The repository also has a separate mainnet fork suite. The coverage gate measures shipped `src` contracts and enforces 80% line and 50% branch overall, with additional per-contract thresholds. [Coverage summary](../contracts/.coverage-summary.json)
@@ -73,16 +74,14 @@ The archived smoke file contains these November 24 receipts. [Historical smoke r
 
 ## Submission checklist
 
-| Requirement                              | Result                                                                                                                     |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Public source repository and MIT license | [Public GitHub repository](https://github.com/zaikaman/Rulebook) with the [MIT license](../LICENSE).                       |
-| Active Workflow V2 factories             | Recorded with addresses, blocks, and bytecode hashes in [deployments/workflows-v2.json](../deployments/workflows-v2.json). |
-| Origin → Reactive → callback             | Six complete loops from the active factories, plus the historical skip.                                                    |
-| Hosted app                               | [rulebook-chi.vercel.app](https://rulebook-chi.vercel.app).                                                                |
-| Demo video under three minutes           | [90-second video](demo/rulebook-buildathon.mp4) and [transcript](demo/README.md).                                          |
+| Requirement                              | Result                                                                                                                             |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Public source repository and MIT license | [Public GitHub repository](https://github.com/zaikaman/Rulebook) with the [MIT license](../LICENSE).                               |
+| Active Workflow V2 factories             | [Mainnet addresses](../README.md#deployed-contracts) and [testnet records](../deployments/workflows-v2.json).                      |
+| Origin → Reactive → callback             | [One mainnet income sweep](#mainnet-income-sweep) and [six runs from the current testnet factories](#complete-transaction-trails). |
+| Hosted app                               | [rulebook-chi.vercel.app](https://rulebook-chi.vercel.app).                                                                        |
+| Demo video under three minutes           | [90-second video](demo/rulebook-buildathon.mp4) and [transcript](demo/README.md).                                                  |
 
 - [Hosted app](https://rulebook-chi.vercel.app)
 - [Public repository](https://github.com/zaikaman/Rulebook)
 - [Active Workflow V2 factories](../deployments/workflows-v2.json)
-- [Lasna V2 Smoke Agent (recorded receipt)](https://lasna.reactscan.net/address/0x6bF114548E7A748c7E8ED736b0E80c07B01291F8)
-- [Unichain V2 Smoke Vault (recorded receipt)](https://sepolia.uniscan.xyz/address/0x95855cd060ef40B1212Eb1366365f3C925F300be)

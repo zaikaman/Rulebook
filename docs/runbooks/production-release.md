@@ -25,6 +25,18 @@ In Heroku, use the Node.js buildpack and one enabled web dyno. With `HEROKU_FIRS
 
 GitHub Actions is the deployment trigger. If an existing host has automatic Git deploys enabled, turn those off before the first release through Actions.
 
+## Release the hosted mainnet app
+
+The Agent factory on Reactive Mainnet and Vault factories on Unichain and Base have been deployed. The hosted builder currently serves testnet. [Mainnet contract addresses](../../README.md#deployed-contracts) · [Mainnet income sweep](../submission-evidence.md#mainnet-income-sweep)
+
+For a hosted mainnet release, verify and promote the staged mainnet deployment record. Include the resulting `deployments/workflows-v2-mainnet.json` in the release commit and align Heroku’s `WORKFLOW_V2_MAINNET_DEPLOYMENT` with that record. The Vercel build derives its public configuration from the same record. The release checks the mainnet API and hosted frontend before completion. [Release script](../../scripts/deploy-production.mjs) · [Deployment verification](../../deployments/README.md)
+
+## Database backups and recovery
+
+Supabase stores the indexer’s chain-derived activity and cursors alongside application records. The indexer can rebuild chain-derived activity from configured contract start blocks. Back up workflow archive events, Telegram accounts and preferences, and assistant conversations. Those application records exist in the database and cannot be recovered by replaying the chains.
+
+Apply tracked SQL migrations with `npm run migrate -w backend`, using the target database’s `DATABASE_URL` or `SUPABASE_DB_URL`. Heroku runs the same migration during its release phase. If the hosted database needs a keep-alive, the compiled `node backend/dist/jobs/keepalive.js` job probes `indexer_cursors` using the configured Supabase connection. [Keep-alive source](../../backend/src/jobs/keepalive.ts)
+
 ## If a release fails
 
 Open the GitHub Actions run. Heroku build and migration errors point to the build or release in Heroku Activity. If the API checks fail, check the new web dyno, database, RPCs, and the frontend origin in `CORS_ORIGINS`. Fix the problem and rerun the failed deployment for the current `main` commit.

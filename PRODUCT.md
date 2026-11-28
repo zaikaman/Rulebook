@@ -20,7 +20,7 @@ Each workflow maps to an on-chain program signed by the user. A wallet-owned Age
 
 ## Operating Context
 
-- The current experience uses testnet tokens. Users fund their own setup, monitoring, execution, and trades.
+- The hosted builder uses testnet tokens. Factories are also deployed on Reactive Mainnet, Unichain, and Base. Users fund their own setup, monitoring, execution, and trades.
 - The same wallet operates across Reactive Lasna (workflow configuration and event monitoring) and each supported funds chain (Unichain Sepolia and Base Sepolia for Vault principal and settlement, plus cross-chain origin triggers).
 - Account setup resumes seamlessly when one contract already exists. Account and Vault views display watching credit, execution credit, and vault principal separately.
 - Execution proof tracks the origin event, Reactive evaluation, and destination settlement transaction. Public proofs can be shared and inspected without connecting a wallet.
@@ -42,7 +42,7 @@ Use the name Rulebook. Existing product copy uses concrete examples and names th
 
 ## Evidence on Hand
 
-The repository records receipts for confirmed income sweeps and scheduled buys on both active testnet settlement chains, plus the skipped income sweep from the earlier Unichain Sepolia deployment. It also documents local verification and fork coverage. [Submission evidence](docs/submission-evidence.md)
+The submission includes seven receipt trails from current deployments. One shows a real-USDC sweep through Reactive Mainnet and Unichain Mainnet. Six testnet runs cover both income-sweep payout branches and scheduled buys on Unichain Sepolia and Base Sepolia. Base Mainnet has a verified factory deployment. [Submission evidence](docs/submission-evidence.md)
 
 ## Product Principles
 

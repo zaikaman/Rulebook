@@ -1,202 +1,555 @@
+<div align="center">
+
 # Rulebook
 
-Set aside part of a payment, buy on a schedule, or act when a price crosses your target. Rulebook lets you build these automations visually and leave them running after you close the app. [Reactive Omni Buildathon · Set It and Forget It](https://dorahacks.io/hackathon/reactive-omni-buildathon)
+**An eligible payment to your Rulebook Vault can fund your savings while the app is closed.**
 
-On Testnet, your wallet owns an Agent on Reactive Lasna and a Vault on Unichain Sepolia or Base Sepolia. The Agent watches events and requests callbacks. Your Vault checks the program you approved, then transfers, swaps, refills, records an alert, or skips the run. You fund the Vault and its network credits when you activate a workflow.
+Build a rule on a visual canvas, approve it with your wallet, and leave it running. Reactive Omni watches for the event. Your Vault carries out the approved action within the limits you set.
 
-## Try it on Testnet
+**On mainnet, a 1.20 USDC payment triggered a 0.20 USDC sweep.** [Open the settlement receipt](https://uniscan.xyz/tx/0x63737868a22d14643c94953666ad2bf90f3d4b25594f231f9814c57c52a02bc7)
 
-| Start here                                                                                                                                         | What you can do                                                                                       |
-| -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| [Watch the demo (1:30)](docs/demo/rulebook-buildathon.mp4)                                                                                         | Follow an income sweep from the builder to three on-chain receipts. [Transcript](docs/demo/README.md) |
-| [Build the rule](https://rulebook-chi.vercel.app/workflows/new?network=testnet)                                                                    | Choose **Income sweep**, enter the amounts, and review the draft without connecting a wallet.         |
-| [Inspect a confirmed run](https://rulebook-chi.vercel.app/runs/0xfde2a4ef2a2dbebae6417c14112ef7ab6626867c7da52fd50d784e71aac57309?network=testnet) | Open the origin event, Lasna decision, and Unichain settlement without a wallet.                      |
-| [Verify the deployment](docs/submission-evidence.md#active-testnet-deployment)                                                                     | Find the deployed addresses, receipt triples from both settlement chains, and the source revision.    |
+[Live testnet builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet) · [90-second captioned demo](docs/demo/rulebook-buildathon.mp4) · [Wallet-free proof](https://rulebook-chi.vercel.app/runs/0xfde2a4ef2a2dbebae6417c14112ef7ab6626867c7da52fd50d784e71aac57309?network=testnet) · [Mainnet receipts](#mainnet-proof) · [Contract addresses](#deployed-contracts)
 
-An income sweep can set aside part of a payment for savings or expenses. In the recorded workflow, a payment of at least 1.00 USDC sends 0.20 USDC. A smaller payment of at least 0.25 USDC sends 0.05 USDC. Payments below 0.25 USDC send nothing. A weekly budget caps the total the Vault can spend.
+Reactive Omni Buildathon · **Set It and Forget It** · [Official track brief](https://blog.reactive.network/reactive-omni-buildathon-thirty-days-to-find-out-what-one-second-buys/#set-it-and-forget-it)
 
-The active Unichain deployment settled a 1.20 USDC payment on the first branch. [Origin transfer](https://unichain-sepolia.blockscout.com/tx/0x1bfa7efa7581d91e2d94d7a34ad09febf9444daacb430c9d09ca81b1cc8dbaa0) · [Lasna reaction](https://lasna.reactscan.net/tx/0xdd7e74fe0b75d7664133eb92ec3cf5ebb78f4d5687f16f76c8b01f45d7fcba3b) · [Unichain callback](https://unichain-sepolia.blockscout.com/tx/0xa149f9cffbff4b1ed121e6d581b95c92dc7506b1d65403fa7d3e2d68bd64bf1a)
+[![CI](https://github.com/zaikaman/Rulebook/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zaikaman/Rulebook/actions/workflows/ci.yml)
 
-For a first test with your own wallet, follow the [income sweep walkthrough](docs/workflows.md#run-your-first-income-sweep). To trace the code, start with the [receipt and source guide](docs/submission-evidence.md#trace-a-receipt-through-the-code).
+</div>
 
-## What you can leave running
+Frames from the testnet demo, including a recorded callback on Unichain Sepolia. [Watch the walkthrough](docs/demo/rulebook-buildathon.mp4) · [Read the transcript](docs/demo/README.md)
 
-Open **Workflows → New workflow**, pick a recipe, and fill in the amounts. The same screen can start from a blank canvas. A check splits the workflow into a Yes path and an Otherwise path. Each path holds up to three checks and three ordered actions. The review names the network, the amounts, the recipient, the caps, and the expiry before the wallet signs.
+<p align="center"><img src="docs/demo/stills/income-sweep-canvas.webp" alt="Rulebook income sweep canvas. A Vault deposit can send 0.20 USDC, send 0.05 USDC, or skip depending on its amount." width="100%"></p>
 
-| You want                              | Recipe               | What wakes it                                                   | What the Vault can do                          |
-| ------------------------------------- | -------------------- | --------------------------------------------------------------- | ---------------------------------------------- |
-| Buy a fixed amount on a timer         | Scheduled buy        | `Cron100`                                                       | Swap USDC for WETH                             |
-| Buy only after a drop                 | Buy more on a dip    | `Cron100`, with `Sync` or `Swap` for cross-chain pricing        | Swap, or skip                                  |
-| Buy if the price reaches a limit      | Limit buy            | Pair `Sync` or `Swap`                                           | One swap, then the workflow closes             |
-| Sell into strength                    | Take profit          | Pair `Sync` or `Swap`                                           | One swap, then the workflow closes             |
-| Sell if the price falls from its high | Trailing stop        | Pair `Sync` or `Swap`                                           | One swap off a fixed stop or a trail           |
-| Trade around a reference price        | Price-band trading   | Pair `Sync` or `Swap`                                           | Buy below the band, sell above it              |
-| Pay someone on a timer                | Recurring transfer   | `Cron100`                                                       | Send USDC                                      |
-| Forward part of income                | Income sweep         | USDC `Transfer` into the Vault                                  | Send a larger or smaller amount, or skip       |
-| Top up the Vault from your wallet     | Balance refill       | `Cron100`                                                       | `transferFrom` up to the allowance and the cap |
-| Name a recipient if you go quiet      | Inactivity payout    | `Cron100`, plus your own USDC transfers                         | One payout after a 24-hour grace period        |
-| Hear about a price                    | Price alert          | Pair `Sync` or `Swap`                                           | Record an alert, move no funds                 |
-| Hear when a price leaves a range      | Price-range alert    | Pair `Sync` or `Swap`                                           | Record an alert                                |
-| Hear about a large movement           | Large-transfer alert | `Transfer` of a token you name, from or to the wallet you watch | Record an alert                                |
+| Start from a recipe                                                                                                                                | See what your wallet will sign                                                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| <img src="docs/demo/stills/recipe-inputs.webp" alt="Income sweep recipe with the USDC thresholds and payout amounts">                              | <img src="docs/demo/stills/approval-review.webp" alt="Wallet approval review showing the recipient, per-run caps, and weekly budget">       |
+| **Follow all three transactions**                                                                                                                  | **Inspect the resulting transfer**                                                                                                          |
+| <img src="docs/demo/stills/public-run-proof.webp" alt="Public proof page with the origin, Reactive Lasna dispatch, and Vault settlement receipts"> | <img src="docs/demo/stills/callback-transfer.webp" alt="Unichain Sepolia explorer showing a 0.20 test USDC transfer in the Vault callback"> |
 
-Price checks use the last `Sync`/`Swap` on the configured USDC/WETH pair, quoted as USDC per WETH. The Agent keeps that price, the previous price, and, for a trailing stop, the sustained high since the workflow was enabled. For Buy more on a dip, the Vault compares the scheduled price against its recorded baseline price (updating the baseline when price rises and resetting it after a confirmed dip).
+## The problem
 
-An inactivity payout needs an explicit confirmation in the review, a fixed recipient and amount, and at least one day without qualifying USDC activity. The Vault waits 24 hours, then opens a final ten-minute confirmation window. A direct owner check-in clears the pending payout immediately. Qualifying USDC transfers clear it when Reactive delivers the activity to the Vault. The payout can happen only once.
+When you get paid at irregular times, setting aside money for taxes or savings means remembering to act after every transfer. Rulebook lets you use the size of the payment to decide how much to send, choose where it goes, and set a ceiling on what the Vault can spend.
 
-A weekly spending budget is optional and per asset. It sits on top of the per-run caps. A run that would cross either weekly limit is skipped whole, the workflow stays active, and the reason is **Run would exceed the weekly spending budget**. The counter resets Monday at 00:00 UTC from the settlement Vault's block timestamp. Editing the budget leaves the schedule and the inactivity window where they are.
+## What Rulebook does
 
-The Marketplace lists a workflow you choose to publish. The factory reads the program hash from your Agent, so the listing matches the program you enabled. Someone else can copy it. The copy keeps the listed trigger, checks, amounts, per-run caps, watched wallet, and expiry, and clears the recipients so the copier chooses where their own funds go. They sign it onto their own Agent and fund their own Vault. Publishing, or unpublishing, leaves your workflow running.
+1. **Define the rule.** Pick the Income sweep recipe or build on the canvas. In the demo, payments of at least **1.00 USDC** sweep **0.20 USDC**. Payments from **0.25** to below **1.00** sweep **0.05 USDC**. Smaller payments move nothing.
+2. **Sign the limits.** Review the recipient, per-run caps, and optional weekly budget. Your wallet authorizes the program on the Vault, then enables it on the Agent.
+3. **Run when the payment arrives.** Reactive delivers the matching event to the Agent. The Agent requests the callback, and the Vault checks the signed rule before it sends funds.
+4. **Check the outcome.** Open **Activity → Public proof** to see the decision and all three transactions. The owner can pause the rule or withdraw Vault principal. [Workflow controls and funding](docs/workflows.md)
 
-Workflow details let you pause, archive, and restore a workflow. Archived workflows keep their run history and can be restored without resuming execution. Activity shows each run and the path that was taken. **Public proof** is a link to the origin, the Lasna decision, and the settlement. It opens without a wallet. Telegram can send funding warnings, failure and inactivity warnings, and per-workflow run messages. Those messages are notices. The callback remains the settlement.
+## Outcomes to inspect
 
-An optional drafter can turn a sentence into a workflow draft. You still review the program and sign both transactions. The Agent stores those signed bytes, and settlement reads them from the Agent.
+| Outcome                                        | Open this                                                                                                                                                      | What the evidence shows                                                                                                             |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **A payment funds savings on mainnet**         | [Follow the three receipts](#mainnet-proof)                                                                                                                    | A separate wallet sent 1.20 real USDC. The Reactive dispatch and Unichain callback share a run ID, and the callback paid 0.20 USDC. |
+| **A smaller payment takes a different branch** | [Open the 0.60 USDC testnet run](https://rulebook-chi.vercel.app/runs/0xfa496fb75cc35521f8bdc9baf81a48ec3553d8a2c60202d889fea014d603f0de?network=testnet)      | The recipe sent 0.05 test USDC. The proof page opens without a wallet.                                                              |
+| **A schedule buys WETH**                       | [Open the Base Sepolia scheduled run](https://rulebook-chi.vercel.app/runs/0xc2bd27dd53053da6eb65c0379216aa06dc5c9e5332db294a73fc715a10c11477?network=testnet) | A Lasna cron event triggered a Vault swap that spent 0.20 test USDC and received WETH.                                              |
 
-## How a run happens
+## How Reactive Omni is used
+
+| Component                    | What it does in Rulebook                                                                                                                                            | Where to see it                                                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Reactive system contract** | Delivers subscribed logs, including USDC transfers and `Cron100` ticks. Scheduled rules compare timestamps when they wake.                                          | [Reaction and dispatch](contracts/src/workflow/v2/WorkflowAgentReactV2.sol)                                                                                                     |
+| **Wallet-owned Agent**       | Holds the enabled program and requests a callback with the origin transaction, log index, and observed amount.                                                      | [Mainnet dispatch](https://reactscan.net/tx/0xbedbe8c898b1bf4a824eb39b32e3f390ebbcb0f1b237b025e08464b13dc156c5) · [Agent source](contracts/src/workflow/v2/WorkflowAgentV2.sol) |
+| **Reactive callback proxy**  | Delivers the request on the settlement chain and supplies the sending Agent’s address.                                                                              | [Unichain callback receipt](https://uniscan.xyz/tx/0x63737868a22d14643c94953666ad2bf90f3d4b25594f231f9814c57c52a02bc7)                                                          |
+| **Wallet-owned Vault**       | Checks the proxy, linked Agent, program hash, and authorization epoch. It evaluates the signed branch, enforces spending limits, and prevents duplicate settlement. | [Vault source](contracts/src/workflow/v2/WorkflowVaultV2.sol) · [Settlement source](contracts/src/workflow/v2/WorkflowVaultSettlementV2.sol)                                    |
+
+## Evidence
+
+The current deployments have **one mainnet income sweep and six testnet runs**. The testnet runs cover both payout branches and scheduled buys on Unichain Sepolia and Base Sepolia. Each trail links the origin, the Reactive decision, and the destination callback.
+
+### Mainnet proof
+
+**A 1.20 USDC payment triggered a 0.20 USDC sweep on Unichain Mainnet.** A separate wallet sent the payment. Reactive Mainnet saw the USDC transfer and requested a callback. The Vault executed the signed rule and paid the configured recipient.
+
+| 1. Payment · Unichain                                                                                                 | 2. Dispatch · Reactive                                                                                                 | 3. Settlement · Unichain                                                                                          |
+| --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| [1.20 USDC into the Vault](https://uniscan.xyz/tx/0x3ef8d3f6b9f857b349e655b2e615a286658b33ec8820ea6a49f2b10ad49ec838) | [Agent requests callback](https://reactscan.net/tx/0xbedbe8c898b1bf4a824eb39b32e3f390ebbcb0f1b237b025e08464b13dc156c5) | [Vault pays 0.20 USDC](https://uniscan.xyz/tx/0x63737868a22d14643c94953666ad2bf90f3d4b25594f231f9814c57c52a02bc7) |
+
+In the second receipt, the Agent’s `Dispatched` event points back to the payment and its log index. In the third, the Vault’s `Outcome` carries the same run ID and a confirmed status. The USDC `Transfer` in that receipt proves the payout.
+
+Run ID `0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca`. [Contract addresses](#deployed-contracts) · [Cleanup receipts and deployed source](docs/submission-evidence.md#mainnet-income-sweep)
+
+### Testnet receipt trails
+
+#### Active deployment · November 28, 2026
+
+The two payout branches and scheduled buys ran on both settlement chains through Reactive Lasna. For scheduled buys, `Cron100` wakes the Agent and the signed schedule is evaluated using timestamps.
+
+| Settlement chain | Observed outcome                 | Origin                                                                                                                         | Reactive Lasna                                                                                                | Settlement                                                                                                                | Wallet-free proof                                                                                                                      |
+| ---------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Unichain Sepolia | 1.20 USDC → 0.20 USDC            | [USDC transfer](https://unichain-sepolia.blockscout.com/tx/0x1bfa7efa7581d91e2d94d7a34ad09febf9444daacb430c9d09ca81b1cc8dbaa0) | [Dispatch](https://lasna.reactscan.net/tx/0xdd7e74fe0b75d7664133eb92ec3cf5ebb78f4d5687f16f76c8b01f45d7fcba3b) | [Callback](https://unichain-sepolia.blockscout.com/tx/0xa149f9cffbff4b1ed121e6d581b95c92dc7506b1d65403fa7d3e2d68bd64bf1a) | [Run details](https://rulebook-chi.vercel.app/runs/0xfde2a4ef2a2dbebae6417c14112ef7ab6626867c7da52fd50d784e71aac57309?network=testnet) |
+| Unichain Sepolia | 0.60 USDC → 0.05 USDC            | [USDC transfer](https://unichain-sepolia.blockscout.com/tx/0x75d0b26732f5e4f9ddb640a7ee2169525ec95ea2ef1c6914b269af8e76d69a46) | [Dispatch](https://lasna.reactscan.net/tx/0xa166964d47ce14f07ee89b25788ce07e2d38e1dca4bf8457938e835686506964) | [Callback](https://unichain-sepolia.blockscout.com/tx/0xf521d0901b6c18bcc9f052f5d0f1e5dc7007b59b92bc68b19a9075d50dfdaab6) | [Run details](https://rulebook-chi.vercel.app/runs/0xfa496fb75cc35521f8bdc9baf81a48ec3553d8a2c60202d889fea014d603f0de?network=testnet) |
+| Unichain Sepolia | Scheduled buy · 0.20 USDC → WETH | [Cron100 tick](https://lasna.reactscan.net/tx/0xd969804a28d0729b3516e1b6dfd05a9ca1704ab2dccc5c1258eaa1646256b3be)              | [Dispatch](https://lasna.reactscan.net/tx/0x9e73beaf15f223dc28c69012153a719a88e6927ebbc7038723402977a223f9a5) | [Callback](https://unichain-sepolia.blockscout.com/tx/0x5daade087d192861151065e47de8949cfdf8c7caa2e113c0b209737aa501dd61) | [Run details](https://rulebook-chi.vercel.app/runs/0xfffe69f8cdaa1d23532aa4e11501b73f3a2092f25d62fdc0665477a9e04ba1af?network=testnet) |
+| Base Sepolia     | 1.20 USDC → 0.20 USDC            | [USDC transfer](https://base-sepolia.blockscout.com/tx/0x999e3d77a3f29bffbf82e467fd2b6878eb1d2e798c73f21faec03cf202b6590d)     | [Dispatch](https://lasna.reactscan.net/tx/0x9b5d8bf8f123e12451af1b13331d812a9888cd1ae50f43812a000c20cf6ada94) | [Callback](https://base-sepolia.blockscout.com/tx/0x28de738bf14c5a7b7b75787eb7dda7b445c94231379567d6cde3b4339577019e)     | [Run details](https://rulebook-chi.vercel.app/runs/0xcc86135b1643f348db86320d7d10cc5c92f34e16fa8bc7b50f682fdbd558bb07?network=testnet) |
+| Base Sepolia     | 0.60 USDC → 0.05 USDC            | [USDC transfer](https://base-sepolia.blockscout.com/tx/0xfae706f05380beb2d83373338acd306034ad8919548b9999b9f824dd48a2c516)     | [Dispatch](https://lasna.reactscan.net/tx/0x2ad87442ff7710b450a9fc1c4aece3e1ed75ecfe84328c1df9b6372dfaec5f33) | [Callback](https://base-sepolia.blockscout.com/tx/0xe01a2cd900297c089b7ceece86c117a98de01083b5a1b3d40b022083a9485dad)     | [Run details](https://rulebook-chi.vercel.app/runs/0xc19cb6b78609c87e0eb011589c0fd80fb9544d6fa7ca9cd524da924a8c644083?network=testnet) |
+| Base Sepolia     | Scheduled buy · 0.20 USDC → WETH | [Cron100 tick](https://lasna.reactscan.net/tx/0x5b54f6f4496906e10ce397c713709d11d76860582d25526578b8ec981789c880)              | [Dispatch](https://lasna.reactscan.net/tx/0x176c1eb3026b464a6cbf2e66d18c7fe60db58792249603d8e58add100989055a) | [Callback](https://base-sepolia.blockscout.com/tx/0xdbd106931705b3bd602af3f450c48f8cc4d878f0c980a1358d373d9c0390119e)     | [Run details](https://rulebook-chi.vercel.app/runs/0xc2bd27dd53053da6eb65c0379216aa06dc5c9e5332db294a73fc715a10c11477?network=testnet) |
+
+## Try it
+
+| Do                                                                                                                                              | See                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| [Watch the 90-second demo](docs/demo/rulebook-buildathon.mp4)                                                                                   | Follow a rule from the canvas and approval review to a recorded testnet callback.                         |
+| [Build an income sweep](https://rulebook-chi.vercel.app/workflows/new?network=testnet)                                                          | Set amounts and a recipient, view the branching logic, and review the program before connecting a wallet. |
+| [Open a confirmed run](https://rulebook-chi.vercel.app/runs/0xfde2a4ef2a2dbebae6417c14112ef7ab6626867c7da52fd50d784e71aac57309?network=testnet) | Inspect the origin event, Reactive dispatch, and settlement receipts without a wallet.                    |
+| [Run a workflow with your own wallet](docs/workflows.md#run-your-first-income-sweep)                                                            | Set up the Agent and Vault, fund testnet credit, authorize the workflow, and send a test payment.         |
+
+## Reproduce it from a clone
+
+Use Node.js 24 and Foundry 1.9.0. Run these commands from the repository root.
+
+```sh
+git submodule update --init --recursive
+npm ci
+npx playwright install chromium
+npm run verify
+```
+
+| Check                   | What it covers                                                                                                   |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `npm test -w contracts` | Foundry tests for authorization, trigger dispatch, replay protection, spending caps, and settlement.             |
+| `npm test`              | Shared program encoding and validation, the read API and indexer, and frontend behavior.                         |
+| `npm run verify`        | Repository gate covering formatting, design and secret checks, contract verification, builds, and browser tests. |
+
+For a local app, configure the [backend](backend/.env.example) and [frontend](frontend/.env.example) using the [testnet deployment record](deployments/workflows-v2.json). Then run `npm run build -w packages/shared` and `npm run dev`. See the [release runbook](docs/runbooks/production-release.md) for database and indexer configuration.
+
+The repo uses npm workspaces for contracts, the shared package, backend, and frontend. The shared package must be built before starting the app from a fresh checkout. After a contract ABI changes, run `forge build --root contracts`, `npm run generate -w packages/shared`, then `npm run build -w packages/shared`. Keep the Solidity and TypeScript chain configurations aligned. [Foundry dependency pins](contracts/foundry.lock) · [Solidity configuration](contracts/src/chain/ChainConfig.sol) · [TypeScript configuration](packages/shared/src/chains.ts)
+
+## Deployed contracts
+
+| Network                    | Contract role | Factory address                                                                                                                            | Factory transaction                                                                                                       | Proof contract                                                                                                                             |
+| -------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Reactive Mainnet (`1597`)  | Agent factory | [`0x835e1185187d75d71ff235f1b9f1cf44e82b713f`](https://reactscan.net/address/0x835e1185187d75d71ff235f1b9f1cf44e82b713f)                   | [Creation](https://reactscan.net/tx/0xe1154ebc2b262b5af25940d07994db228ab8c6c109ed9cff8dfe26b5524d7264)                   | [`0x68F69958dadd623D451aa7F0E3039a212Da3f275`](https://reactscan.net/address/0x68F69958dadd623D451aa7F0E3039a212Da3f275)                   |
+| Unichain Mainnet (`130`)   | Vault factory | [`0x574bd216f4b19fec19df0d37d5dc399518452000`](https://uniscan.xyz/address/0x574bd216f4b19fec19df0d37d5dc399518452000)                     | [Creation](https://uniscan.xyz/tx/0x926acfa386689821ce9fa0070a3e09ef02cc8a54fbdad3c3d94b0fe0645d705a)                     | [`0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0`](https://uniscan.xyz/address/0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0)                     |
+| Base Mainnet (`8453`)      | Vault factory | [`0x4ffaff13393e73e775c2d3160bc8036ba45123d5`](https://basescan.org/address/0x4ffaff13393e73e775c2d3160bc8036ba45123d5)                    | [Creation](https://basescan.org/tx/0x2efc2de62b9a0008b40b76a4726e36e5cb7d23310685e3c4e7ba8b5a6395d8a0)                    | —                                                                                                                                          |
+| Reactive Lasna (`5318007`) | Agent factory | [`0xe8779e7c2eef222d8df44191ef1a7993df5778bf`](https://lasna.reactscan.net/address/0xe8779e7c2eef222d8df44191ef1a7993df5778bf)             | [Creation](https://lasna.reactscan.net/tx/0x0fd13fd16bb54f2b1396f4f269cf7315180146c47acce4905b1bfd539d439c22)             | [`0x026B69EBF52aE7F0568B544A41B805bdcfa9746a`](https://lasna.reactscan.net/address/0x026B69EBF52aE7F0568B544A41B805bdcfa9746a)             |
+| Unichain Sepolia (`1301`)  | Vault factory | [`0x273f4b5ed558326ac3355a84f5f60e291c7db6d6`](https://unichain-sepolia.blockscout.com/address/0x273f4b5ed558326ac3355a84f5f60e291c7db6d6) | [Creation](https://unichain-sepolia.blockscout.com/tx/0x66fad58a7add12ed3f20e5c04798df752da0e6453177ea24e9ac2df0071926e8) | [`0xb814D7C2246903AAf83767e07EC0660508483c52`](https://unichain-sepolia.blockscout.com/address/0xb814D7C2246903AAf83767e07EC0660508483c52) |
+| Base Sepolia (`84532`)     | Vault factory | [`0x5a7c7c075a0cc782c5f6167f2344e83b00937851`](https://base-sepolia.blockscout.com/address/0x5a7c7c075a0cc782c5f6167f2344e83b00937851)     | [Creation](https://base-sepolia.blockscout.com/tx/0x319f930faf3d392a500934dc82beaf1978ec66e9bdc0adfabfc7f49cfc88a4f2)     | [`0x8B343a19Ba9c3E53c8eCd968F525e8edB5f24e31`](https://base-sepolia.blockscout.com/address/0x8B343a19Ba9c3E53c8eCd968F525e8edB5f24e31)     |
+
+The hosted builder is available in testnet mode. Mainnet receipts are linked directly through the explorers. [Mainnet source revision](https://github.com/zaikaman/Rulebook/tree/8374e68e876c0a06ffdfa9802620feb29c26cd28/contracts/src/workflow/v2) · [Active testnet source revision](https://github.com/zaikaman/Rulebook/tree/7eb7cc9506f6e07557a4377501936d79b5bb2dc3/contracts/src/workflow/v2) · [Testnet deployment record](deployments/workflows-v2.json)
+
+## Contents
+
+- [Verify the mainnet settlement from public RPC](#verify-the-mainnet-settlement-from-public-rpc)
+- [Try your own income sweep](#try-your-own-income-sweep)
+- [Track fit](#track-fit)
+- [How the workflow moves across chains](#how-the-workflow-moves-across-chains)
+- [How spending and retries work](#how-spending-and-retries-work)
+- [Authorization and failure behavior](#authorization-and-failure-behavior)
+- [What the evidence covers](#what-the-evidence-covers)
+- [Testing and verification](#testing-and-verification)
+- [Project structure](#project-structure)
+- [Status and limitations](#status-and-limitations)
+
+## Verify the mainnet settlement from public RPC
+
+The three explorer links above are sufficient for a manual check. This read-only example uses the same event ABIs as the app to verify the underlying transactions. Run it from the repository root after `npm ci` and `npm run build -w packages/shared`. Save the snippet as `verify-sweep.mjs` and run `node verify-sweep.mjs`.
+
+It checks that the Agent dispatched from the exact origin log, that the authorized callback proxy delivered the matching Vault outcome, and that the callback itself paid the configured recipient. It reads public RPCs and needs no wallet or application credentials.
+
+```js
+import assert from 'node:assert/strict';
+import { getChain, workflowAgentV2Abi, workflowVaultV2Abi } from '@rulebook/shared';
+import { createPublicClient, erc20Abi, http, parseEventLogs, parseUnits } from 'viem';
+
+const unichain = createPublicClient({
+  transport: http('https://mainnet.unichain.org'),
+});
+
+const reactive = createPublicClient({
+  transport: http('https://mainnet-rpc.rnk.dev/'),
+});
+
+const hashes = {
+  origin: '0x3ef8d3f6b9f857b349e655b2e615a286658b33ec8820ea6a49f2b10ad49ec838',
+  dispatch: '0xbedbe8c898b1bf4a824eb39b32e3f390ebbcb0f1b237b025e08464b13dc156c5',
+  settlement: '0x63737868a22d14643c94953666ad2bf90f3d4b25594f231f9814c57c52a02bc7',
+};
+
+const expected = {
+  agent: '0x68f69958dadd623d451aa7f0e3039a212da3f275',
+  vault: '0xbb09d647ebc2bc104e6e550122c489c4531a7bf0',
+  recipient: '0x46cc04de981e603958e4612f877d72427c5b6544',
+  runId: '0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca',
+};
+const { callbackProxy, usdc } = getChain(130);
+const sameAddress = (a, b) => a?.toLowerCase() === b?.toLowerCase();
+
+const [originChain, reactiveChain, origin, dispatch, settlement] = await Promise.all([
+  unichain.getChainId(),
+  reactive.getChainId(),
+  unichain.getTransactionReceipt({ hash: hashes.origin }),
+  reactive.getTransactionReceipt({ hash: hashes.dispatch }),
+  unichain.getTransactionReceipt({ hash: hashes.settlement }),
+]);
+
+assert.equal(originChain, 130);
+assert.equal(reactiveChain, 1597);
+for (const receipt of [origin, dispatch, settlement]) {
+  assert.equal(receipt.status, 'success');
+}
+
+const decisions = parseEventLogs({
+  abi: workflowAgentV2Abi,
+  eventName: 'Dispatched',
+  logs: dispatch.logs,
+});
+const decision = decisions.find(
+  ({ address, args }) =>
+    sameAddress(address, expected.agent) &&
+    args.originTransaction === hashes.origin &&
+    args.runId === expected.runId,
+);
+assert.ok(decision, 'Match the Agent dispatch to the origin transaction and run');
+assert.equal(decision.args.originChain, originChain);
+assert.equal(decision.args.chain, originChain);
+
+const originTransfers = parseEventLogs({
+  abi: erc20Abi,
+  eventName: 'Transfer',
+  logs: origin.logs,
+});
+const payment = originTransfers.find(
+  ({ address, args, logIndex }) =>
+    sameAddress(address, usdc) &&
+    BigInt(logIndex) === decision.args.originLogIndex &&
+    sameAddress(args.to, expected.vault),
+);
+assert.ok(payment, 'Match the USDC transfer to the dispatched log index');
+assert.equal(payment.args.value, parseUnits('1.20', 6));
+
+const outcomes = parseEventLogs({
+  abi: workflowVaultV2Abi,
+  eventName: 'Outcome',
+  logs: settlement.logs,
+});
+const outcome = outcomes.find(
+  ({ address, args }) =>
+    sameAddress(address, expected.vault) &&
+    args.runId === expected.runId &&
+    args.workflow === decision.args.workflow,
+);
+assert.ok(outcome, 'Match the Vault outcome to the dispatched workflow and run');
+assert.ok(sameAddress(settlement.to, callbackProxy), 'Verify the callback proxy');
+assert.equal(outcome.args.status, 1, 'The Vault marked the run confirmed');
+
+const settlementTransfers = parseEventLogs({
+  abi: erc20Abi,
+  eventName: 'Transfer',
+  logs: settlement.logs,
+});
+const payout = settlementTransfers.find(
+  ({ address, args }) =>
+    sameAddress(address, usdc) &&
+    sameAddress(args.from, expected.vault) &&
+    sameAddress(args.to, expected.recipient),
+);
+assert.ok(payout, 'Verify a USDC payout from the Vault to the recipient');
+assert.equal(payout.args.value, parseUnits('0.20', 6));
+
+console.log('Confirmed 1.20 USDC in and 0.20 USDC out for', expected.runId);
+```
+
+A successful callback transaction receipt and a confirmed Rulebook outcome answer different questions. The first proves that the proxy transaction completed. The second proves what the Vault decided. The ERC-20 log proves the asset, amount, and recipient. [Receipt and source guide](docs/submission-evidence.md#trace-a-receipt-through-the-code)
+
+## Try your own income sweep
+
+### Review a draft in the hosted builder
+
+1. Open [New workflow](https://rulebook-chi.vercel.app/workflows/new?network=testnet) and select **Income sweep**.
+2. Choose **Unichain Sepolia** and enter these values.
+
+   | Field                     | Value                  |
+   | ------------------------- | ---------------------- |
+   | Minimum payment           | 1.00 USDC              |
+   | USDC to send              | 0.20 USDC              |
+   | Smaller payment threshold | 0.25 USDC              |
+   | Smaller sweep amount      | 0.05 USDC              |
+   | Recipient                 | An address you control |
+
+3. Open the canvas. The first check chooses between the larger payout and the Otherwise path. The Otherwise path tests the smaller amount and falls through to a skip below 0.25 USDC.
+4. Open **Review workflow**. Check the settlement network, recipient, branches, and 0.20 USDC maximum per run. Set a 1.00 USDC weekly budget if you want to follow the demo exactly.
+
+### Activate and settle with testnet funds
+
+1. Open **Account & Vault**. Create the Agent on Lasna, create the Vault on the settlement chain, and link them. Existing accounts continue from the missing step.
+2. Fund the Agent’s watching credit on Lasna and the Vault’s callback credit on the settlement chain. Keep testnet gas in the signing wallets for setup and transfers.
+3. Approve the Vault transaction and then enable the Agent. Wait for **Waiting for a payment** before sending.
+4. Send 1.20 test USDC to the Vault from a second wallet. Use the configured [Unichain Sepolia test USDC](https://sepolia.uniscan.xyz/address/0x31d0220469e10c4E71834a79b1f276d740d3768F).
+5. Open **Activity**, inspect the selected path, and open **Public proof**. Try 0.60 test USDC from the same payer to see the smaller branch.
+6. Pause the rule when finished. Confirm the Vault revocation and Agent disable transactions, then withdraw any remaining principal.
+
+If Activity shows a pending run, open the proof and check which step is present. An origin transfer can exist before the dispatch is indexed, and a dispatch can exist before settlement is indexed. The explorer links let you inspect the receipts directly. [Full walkthrough and troubleshooting](docs/workflows.md#run-your-first-income-sweep)
+
+## Track fit
+
+| Criterion   | What to inspect in Rulebook                                                                                                                                                                                                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Execution   | The [mainnet trail](#mainnet-proof) ends with an actual 0.20 USDC transfer. The [testnet trails](#testnet-receipt-trails) cover two payment branches and scheduled buys on two settlement chains.                                                                                                            |
+| Integration | The [Agent dispatch](https://reactscan.net/tx/0xbedbe8c898b1bf4a824eb39b32e3f390ebbcb0f1b237b025e08464b13dc156c5) carries the source log into a Reactive callback that calls the user’s Vault.                                                                                                               |
+| Usefulness  | An irregular payment can fund a separate savings wallet as soon as it arrives. The owner chooses the recipient, amounts, and spending ceilings and can stop the rule from the workspace.                                                                                                                     |
+| Craft       | The [captioned demo](docs/demo/rulebook-buildathon.mp4), [wallet-free run](https://rulebook-chi.vercel.app/runs/0xfde2a4ef2a2dbebae6417c14112ef7ab6626867c7da52fd50d784e71aac57309?network=testnet), and [reproduction commands](#reproduce-it-from-a-clone) let judges start at different levels of detail. |
+
+[Official judging criteria](https://blog.reactive.network/reactive-omni-buildathon-thirty-days-to-find-out-what-one-second-buys/#how-judging-works)
+
+## How the workflow moves across chains
 
 ```mermaid
 sequenceDiagram
     actor Owner
-    participant Vault as Vault on Unichain Sepolia
-    participant Agent as Agent on Reactive Lasna
-    participant System as System contract
-    participant Proxy as Callback proxy
-    Owner->>Vault: authorizeWithWeeklyBudget
-    Owner->>Agent: enable
-    Agent->>System: subscribe to the logs this program needs
-    System->>Agent: react(log)
-    Agent->>System: requestCallbackV_1_0
-    System->>Proxy: deliver the callback
-    Proxy->>Vault: execute(agent, workflow, run)
-    Vault->>Vault: walk the signed program and settle or skip
+    actor Payer
+    participant T as USDC on Unichain or Base
+    participant V as Unichain or Base Vault
+    participant S as Reactive system
+    participant A as Reactive Agent
+    participant P as Destination callback proxy
+
+    Owner->>V: Authorize the program and spending limits
+    Owner->>A: Enable the same program
+    A->>S: Subscribe to matching logs
+    Payer->>T: Transfer USDC to the Vault
+    T-->>S: Transfer log names the Vault
+    S->>A: Deliver the USDC Transfer log
+    A->>S: Request callback with the origin identity
+    S->>P: Deliver the callback
+    P->>V: Execute with the Agent address
+    V->>V: Evaluate the signed path and record the outcome
 ```
 
-1. The owner signs `authorizeWithWeeklyBudget` on the Vault. That stores the program, its hash, the epoch, the title, and the weekly limits.
-2. After that authorization is mined, the owner signs `enable` on the Agent. The Agent checks the same bytes, stores them, and subscribes through the system contract at `0x8888888888888888888888888888888888888888`.
-3. A schedule subscribes to `Cron100` on Lasna. A price trigger or cross-chain dip check subscribes to `Sync` for a V2 pair or `Swap` for a V3 pool. A payment workflow subscribes to USDC transfers into that Vault. A watched-wallet workflow subscribes to transfers of the named token. An inactivity workflow also watches USDC leaving the owner. A one-shot workflow subscribes to the Vault's own `Closed` event and removes its subscriptions after it finishes.
-4. `react` accepts only the system contract. It ignores logs the program did not subscribe to. For a schedule it waits until `nextDue`, then carries the cached price or the last activity time. For a price log it updates the cached price and the trailing high. For a transfer it carries the amount and the counterparty. It builds a `Run` that names the origin chain, transaction, log index, and block.
-5. The Agent emits `Dispatched` and calls `requestCallbackV_1_0`. The callback targets the configured settlement Vault chain (`1301` Unichain Sepolia or `84532` Base Sepolia), this owner's Vault, and a 1,200,000 gas limit. The payload expires ten minutes after the Lasna block. A retry can dispatch the original event again, and the Vault enforces at-most-once settlement.
-6. The callback proxy injects the Agent address as the first argument. `execute` requires that caller to be the proxy and that injected address to be the Agent currently bound to the Vault. A mismatched program hash, epoch, or stale origin is recorded as a skip. An expired payload is recorded as expired.
-7. The Vault walks the tree. Caps, slippage, the weekly budget, a one-hour price age, and the inactivity grace period are enforced in that call. A failing step rolls the whole run back, and the Vault still records the outcome. Statuses are confirmed, skipped, expired, failed, and in grace period.
+### Author the program
 
-The owner pauses a workflow by revoking the Vault authorization, then disabling it on Lasna. The owner can withdraw Vault principal and recover ETH that was sent to the Vault by mistake. ETH held by the Vault does not pay for callbacks. Callback gas is paid from execution credit deposited to the proxy for that Vault. Lasna gas is paid from watching credit deposited to the system contract for that Agent.
+A workflow has a trigger, branches, and ordered actions. It also carries the origin chain, settlement chain, spending caps, and optional expiry. The frontend and contracts validate the same program format. The Vault stores the authorized program, and the Agent stores the enabled program. A program hash ties the two copies to the callback.
 
-## Limits of one account
+| Part        | Income sweep example                                                  |
+| ----------- | --------------------------------------------------------------------- |
+| Trigger     | USDC transfer into the chosen Vault from an eligible sender           |
+| First check | Incoming amount is at least 1.00 USDC                                 |
+| Yes         | Send 0.20 USDC to the configured address                              |
+| Otherwise   | If the amount is at least 0.25 USDC, send 0.05 USDC. Otherwise, skip. |
+| Settlement  | The Vault on the same chain as the payment                            |
+| Limits      | 0.20 USDC per run and an optional weekly budget                       |
 
-These bounds are in the contracts, and the builder enforces the same ones before it asks for a signature.
+The following example produces the same two-branch recipe using the package that the frontend ships. Save it as `encode-sweep.mjs` in the repository root, pass a recipient as the first argument, and run it after building `packages/shared`.
 
-| Bound                      | Value                                             |
-| -------------------------- | ------------------------------------------------- |
-| Active workflows per Agent | 4                                                 |
-| Nodes in one program       | 15                                                |
-| Checks on one path         | 3                                                 |
-| Actions on one path        | 3                                                 |
-| Schedule interval          | 120 seconds to 30 days                            |
-| Slippage                   | At most 10%                                       |
-| Callback gas               | 1,200,000                                         |
-| Callback lifetime          | 10 minutes                                        |
-| Price observation age      | 1 hour                                            |
-| Inactivity minimum         | 1 day, then a 24-hour grace period                |
-| Title                      | 1 to 80 characters                                |
-| Settlement chains          | Unichain Sepolia (`1301`), Base Sepolia (`84532`) |
+```js
+import { createWorkflowV2Recipe, encodeWorkflowV2 } from '@rulebook/shared';
+import { getAddress, keccak256 } from 'viem';
 
-Intervals, expiries, and the weekly reset use timestamps (so 200ms block times on Base Sepolia do not affect timers or grace windows). A per-run cap is the most the path can spend. The weekly budget, when set, can only make that smaller.
+if (!process.argv[2]) {
+  throw new Error('Pass the recipient address as the first argument.');
+}
 
-## Contracts and networks
-
-| Role                 | Network                                                      | Contract                                            | Address                                                                                                                         |
-| -------------------- | ------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Current factory pair | Lasna 5318007 + Unichain Sepolia 1301 (+ Base Sepolia 84532) | `WorkflowAgentFactoryV2` / `WorkflowVaultFactoryV2` | See [`deployments/workflows-v2.json`](deployments/workflows-v2.json) for addresses, blocks, transactions, and bytecode hashes   |
-| System contract      | Reactive Lasna                                               | Reactive Omni                                       | [`0x8888888888888888888888888888888888888888`](https://lasna.reactscan.net/address/0x8888888888888888888888888888888888888888)  |
-| Callback proxy       | Unichain Sepolia                                             | Reactive Omni                                       | [`0x775c9B990ADe401060B78D0e98684eEf8d2466C1`](https://sepolia.uniscan.xyz/address/0x775c9B990ADe401060B78D0e98684eEf8d2466C1)  |
-| Callback proxy       | Base Sepolia                                                 | Reactive Omni                                       | [`0x476F44b11F5C942c58f4c8E3d0300E5710743585`](https://sepolia.basescan.org/address/0x476F44b11F5C942c58f4c8E3d0300E5710743585) |
-| Cron                 | Reactive Lasna                                               | `Cron100`                                           | [`0x0000000000000000000000000000000000fffFfF`](https://lasna.reactscan.net/address/0x0000000000000000000000000000000000fffFfF)  |
-| USDC                 | Unichain Sepolia                                             |                                                     | [`0x31d0220469e10c4E71834a79b1f276d740d3768F`](https://sepolia.uniscan.xyz/address/0x31d0220469e10c4E71834a79b1f276d740d3768F)  |
-| USDC                 | Base Sepolia                                                 |                                                     | [`0x036CbD53842c5426634e7929541eC2318f3dCF7e`](https://sepolia.basescan.org/address/0x036CbD53842c5426634e7929541eC2318f3dCF7e) |
-| WETH                 | Unichain Sepolia / Base Sepolia                              |                                                     | [`0x4200000000000000000000000000000000000006`](https://sepolia.uniscan.xyz/address/0x4200000000000000000000000000000000000006)  |
-| Pair                 | Unichain Sepolia                                             |                                                     | [`0x1d8698365321D6DcE1F7141c380C866b012eE9dA`](https://sepolia.uniscan.xyz/address/0x1d8698365321D6DcE1F7141c380C866b012eE9dA)  |
-| Pair                 | Base Sepolia                                                 |                                                     | [`0x0B9Ab53880be6fF805ebF8FBce515E5715ccE1bE`](https://sepolia.basescan.org/address/0x0B9Ab53880be6fF805ebF8FBce515E5715ccE1bE) |
-| Router               | Unichain Sepolia                                             |                                                     | [`0x6e8C9D62A16419357eA998229126D2fD6B1CCfbF`](https://sepolia.uniscan.xyz/address/0x6e8C9D62A16419357eA998229126D2fD6B1CCfbF)  |
-| Router               | Base Sepolia                                                 |                                                     | [`0x1689E7B1F10000AE47eBfE339a4f69dECd19F602`](https://sepolia.basescan.org/address/0x1689E7B1F10000AE47eBfE339a4f69dECd19F602) |
-
-With the ERC-1967 factories, each wallet calls `create()` on the Lasna factory and receives its own `WorkflowAgentV2` proxy. It then calls `create(agent)` on the Unichain Sepolia or Base Sepolia `WorkflowVaultFactoryV2` and receives its own `WorkflowVaultV2` ERC-1967 proxy for that chain. A second call returns the contract that wallet already owns. Each wallet owner retains sole authority to opt in to factory-approved UUPS implementation upgrades on their own Agent and Vault proxies (`upgradeToAndCall`). Factory admins publish approved implementations. The owner links each Vault from the Agent (`linkVault(chainId, vault)`). Cross-chain workflows can watch a price feed or transfer on one supported funds chain and settle on another, and inactivity workflows watch owner transfers across every linked funds chain while isolating price histories per `(originChain, pair)`. Setup can resume after any deployment.
-
-The backend, frontend, and release job use the active factory record. The November 28 receipt triples come from those factories. Historical November 24 receipts identify their own factories. [Active factory record](deployments/workflows-v2.json) · [Receipt triples](docs/submission-evidence.md#active-testnet-deployment)
-
-Lasna RPC: `https://lasna-rpc.rnk.dev/`. Unichain Sepolia RPC: `https://sepolia.unichain.org`. Base Sepolia RPC: `https://sepolia.base.org`. Explorers: [lasna.reactscan.net](https://lasna.reactscan.net), [sepolia.uniscan.xyz](https://sepolia.uniscan.xyz), and [sepolia.basescan.org](https://sepolia.basescan.org).
-
-## Using the app
-
-When demo mode is enabled, choose **Inspect live demo** on the landing page or **Inspect demo account** in the workspace. You can view live testnet workflows, health, run history, Vault balances and featured proofs without a wallet. If the AI services are configured, you can also preview a draft in Rulewright or ask Bookkeeper about the demo account.
-
-Open [rulebook-chi.vercel.app](https://rulebook-chi.vercel.app), or run the frontend locally (see [Run the tests](#run-the-tests)). Connect a wallet that can sign on the chosen networks. Add Reactive Lasna if the wallet asks: chain id `5318007`, the RPC above, and symbol `lREACT`.
-
-1. Open **Account & Vault**. Create the Agent on Lasna, create a Vault on Unichain Sepolia and/or Base Sepolia, and link each Vault. Each step is a transaction from your wallet. If one of them is already deployed, setup continues from the missing step.
-2. Fund three balances per chain, shown separately. Vault USDC pays for buys, transfers, and refunds. Vault WETH is used by workflows that sell WETH. Execution credit is testnet ETH deposited to that chain's callback proxy for your Vault. Watching credit is testnet lREACT deposited to the Lasna system contract for your Agent.
-3. Build a workflow, selecting its settlement chain and (for price or transfer triggers) its origin chain. A balance refill also asks you to approve the target Vault to pull USDC from your wallet, up to the per-run cap.
-4. Sign the settlement-chain authorization on the chosen Vault, then sign `enable` on Lasna. The review shows the settlement chain and caps before either signature.
-5. Open **Activity** for the path and the receipts. Open **Public proof** for a link you can share. **Workflow costs** shows the credits and a live gas quote.
-
-The app reads chain state through its API. The API has no key that can move Vault principal.
-
-To enable the demo, set `DEMO_ACCOUNT_ADDRESS` in the backend to the public testnet smoke wallet that owns the Agent and Vaults for the configured deployment. Use a dedicated public account with active workflows and indexed runs. Optionally set `DEMO_FEATURED_RUN_IDS` to up to six comma-separated run IDs owned by that account. By default, the proof page features its latest confirmed runs. The frontend reads availability from the backend and can use `VITE_DEMO_ACCOUNT_ADDRESS` to open the read-only workspace if that request fails. Apply all pending backend migrations before enabling Bookkeeper guest access. [Bookkeeper setup](docs/assistant.md#configuration)
-
-## Ask the Bookkeeper
-
-Leaving a workflow on is only half the promise. The other half is being able to tell, months later and without reading a contract or an explorer, whether it is still funded and what it actually did. Bookkeeper is the assistant inside the app that answers that in plain language: what is funded, which workflows are on, why a run was skipped, what a listing promises, and where a notification is going.
-
-The wallet proves who it is before the first answer. The backend issues a short challenge, the wallet signs a message with no gas and no transaction, and the backend verifies the signature against the wallet and the frontend origin. The session token stays in memory for the page lifetime (so a reload clears the browser token and asks for a signature again) and expires after seven days on the server unless revoked earlier via `DELETE /v2/assistant/session`. The owner comes from that session; the request cannot name another wallet.
-
-It is read-only by construction. The model starts with no account data: only the wallet address, the current page, the last twelve messages, and the question. When the question needs a fact, it calls one of seven read-only tools scoped to the session owner.
-
-| Tool                   | Reads                                                                                      |
-| ---------------------- | ------------------------------------------------------------------------------------------ |
-| `get_account_overview` | Agent and Vault addresses, token balances, watching and execution credit, refill allowance |
-| `list_workflows`       | Saved workflows with status, trigger, readable paths, caps, budget, and expiry             |
-| `get_workflow`         | One workflow by id                                                                         |
-| `list_runs`            | Indexed runs, optionally filtered by workflow or status                                    |
-| `get_run`              | One run and its origin, Lasna, and settlement transactions                                 |
-| `search_marketplace`   | Public listing titles and descriptions                                                     |
-| `get_notifications`    | Telegram connection and per-workflow preferences                                           |
-
-A tool result is capped before it reaches the provider, and the system prompt forbids stating a balance, status, or run fact that no tool returned. A missing contract is reported as unavailable, never as zero. At most eight tools run across four rounds; the last round is sent without tools so the model always explains what it found. References such as a workflow, a run, or a public proof are attached by the backend from the tools that actually ran, not from the model's text.
-
-It cannot sign, move funds, or change a workflow. Limits are 80 questions per wallet per day and 3,000 globally, with 12 requests per minute, and conversations are deleted 30 days after their last activity. The provider receives the question, the recent turns, and only the tool results that question needed. Setup and privacy notes are in [`docs/assistant.md`](docs/assistant.md).
-
-## Repository
-
-| Path                                       | What it is                                                                        |
-| ------------------------------------------ | --------------------------------------------------------------------------------- |
-| `contracts/src/workflow/v2/`               | Agent, Vault, factories, program validator, and the settlement calls.             |
-| `contracts/src/chain/ChainConfig.sol`      | The only chain-address literals in the Solidity sources.                          |
-| `contracts/test/`                          | Foundry unit and integration tests, including the recipe matrix.                  |
-| `packages/shared/src/workflowV2Recipes.ts` | The 13 recipes. The builder encodes them into the program the contracts validate. |
-| `packages/shared/src/chains.ts`            | Chain ids, RPC URLs, and token addresses for the app.                             |
-| `frontend/src/workflows/`                  | The canvas, review, account, activity, proof, and marketplace screens.            |
-| `backend/src/workflows/`                   | The indexer and the read API.                                                     |
-| `deployments/`                             | Factory addresses, creation transactions, and the live-loop record.               |
-| `backend/src/assistant/`                   | The Bookkeeper session, tools, provider loop, and streaming route.                |
-| `docs/workflows.md`                        | Operator notes for funding, pause, and the weekly budget.                         |
-| `docs/assistant.md`                        | Bookkeeper access, tools, limits, and privacy.                                    |
-| `docs/submission-evidence.md`              | The cross-chain receipts for the workflow runs.                                   |
-
-## Run the tests
-
-Node.js 24 or newer, npm, and Foundry v1.9.0 with Solidity 0.8.29. Use the Foundry version CI pins: gas snapshot values and coverage differ between Forge releases.
-
-```powershell
-npm install
-npm test -w packages/shared
-npm test -w contracts
+const recipient = getAddress(process.argv[2]);
+const program = createWorkflowV2Recipe(
+  'income-sweep',
+  {
+    minimumPaymentUsdc: '1',
+    sendUsdc: '0.20',
+    smallPaymentUsdc: '0.25',
+    smallSweepUsdc: '0.05',
+    recipient,
+  },
+  { chain: 1301, originChain: 1301 },
+);
+const encoded = encodeWorkflowV2(program);
+console.log({ programHash: keccak256(encoded), encoded });
 ```
 
-`npm test -w contracts` runs `forge test`. The integration tests deploy the real Agent and Vault against a mock system contract and a mock callback delivery, then assert the path, the balances, and a replay that must not settle again.
+The weekly budget is stored separately from the encoded program, so the Vault owner can change its limit without signing a new branch tree. [Recipe implementation](packages/shared/src/workflowV2Recipes.ts) · [Program validation](contracts/src/workflow/v2/WorkflowProgramV2.sol)
 
-```powershell
-npm run verify
+### Follow who signs what
+
+| Call                                       | Who sends it                  | What it changes                                                                   |
+| ------------------------------------------ | ----------------------------- | --------------------------------------------------------------------------------- |
+| Factory `create`                           | Wallet owner                  | Creates the owner’s Agent on Reactive or Vault on the settlement chain.           |
+| `linkVault`                                | Agent owner                   | Records which Vault should receive callbacks for a settlement chain.              |
+| `authorize` or `authorizeWithWeeklyBudget` | Vault owner                   | Authorizes an exact program and epoch. The second form also stores weekly limits. |
+| `enable` or `enableWithBudget`             | Agent owner                   | Enables the program and installs the Reactive subscriptions.                      |
+| `react`                                    | Reactive system contract      | Delivers a matching origin log for evaluation.                                    |
+| `execute`                                  | Destination callback proxy    | Supplies the Agent identity and run context to the Vault.                         |
+| `revoke`, then `disable`                   | Vault owner, then Agent owner | Stops the Vault authorization and removes trigger subscriptions.                  |
+
+The application reads deployment and run state through its API. The indexer records the dispatch and settlement events for Activity and the public proof page. The contracts execute the workflow as events arrive.
+
+### Other recipes
+
+| When you want to                       | Recipes                                                                                     | Typical trigger                     |
+| -------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Set aside income or automate a payment | Income sweep, recurring transfer, balance refill                                            | Vault transfer or cron tick         |
+| Buy on a schedule or trade at a target | Scheduled buy, buy more on a dip, limit buy, take profit, trailing stop, price-band trading | Cron tick or pool event             |
+| Watch a wallet or a market             | Large-transfer alert, price alert, price-range alert                                        | Token transfer or pool event        |
+| Arrange a contingent payment           | Inactivity payout                                                                           | Cron and qualifying wallet activity |
+
+For inactivity payouts, the owner configures the recipient and amount and confirms the rule explicitly. An on-chain check-in can clear the pending payout during the grace period. Cross-chain activity reaches the Vault through Reactive delivery. [Recipe behavior and constraints](docs/workflows.md)
+
+## How spending and retries work
+
+### Three balances
+
+| Balance         | Asset                               | Where it is held                               | What draws from it                |
+| --------------- | ----------------------------------- | ---------------------------------------------- | --------------------------------- |
+| Vault principal | USDC or WETH                        | Owner’s Vault                                  | The actions in an authorized rule |
+| Watching credit | REACT on Mainnet or lREACT on Lasna | Reactive system reserves for the Agent         | Matching trigger evaluations      |
+| Callback credit | Destination-chain ETH               | Reactive callback proxy reserves for the Vault | Callback execution                |
+
+Deposit principal and network credit from **Account & Vault**. The owner can withdraw principal from the Vault. Prepaid credit remains earmarked for its Agent or Vault. Use **Workflow costs** to inspect reserve estimates before activation. [Rulebook funding guide](docs/workflows.md) · [Reactive fee model](https://dev.reactive.network/economy)
+
+### Per-run and weekly limits
+
+Each run is evaluated against its signed per-run caps. A configured weekly limit counts spending across runs, separately for USDC and WETH. The Vault updates the count on successful settlement. The settlement chain’s timestamp determines the week, beginning Monday at 00:00 UTC.
+
+Consider the example program with a 0.25 USDC weekly limit. A 1.20 USDC payment can spend 0.20. A 0.60 USDC payment can spend the remaining 0.05. A later 1.20 USDC payment would exceed the same week’s limit. This example describes the contract behavior covered by the budget tests.
+
+### When an event must wait
+
+- **A scheduled or price rule is already blocked.** The Agent can remove its trigger subscriptions while a known budget limit blocks spending. It keeps the relevant feedback subscriptions and can resume after the budget admits the rule.
+- **A payment cannot fit the weekly limit.** The Agent can park the matching payment path in a bounded queue. Later retries retain the original transaction and log index.
+- **Budget changes while a callback is in flight.** The Vault checks its own current budget during settlement. A rejected payment or transfer can be requeued through settlement feedback.
+- **A swap or transfer cannot complete.** The Vault records the outcome and rolls back spending for the failed attempt. The same origin cannot pay twice.
+
+The queue holds at most eight waiting events per workflow. Disabling or replacing the workflow clears the waiting list. [Weekly budget design and test matrix](docs/runbooks/weekly-budgets.md)
+
+## Authorization and failure behavior
+
+The mainnet and testnet examples exercise the normal callback path. The Foundry suite separately checks rejection paths and state transitions.
+
+| Situation                               | Behavior                                                                                     | Source                                                                             |
+| --------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Callback arrives from another sender    | The Vault checks the callback proxy and the linked Agent.                                    | [Vault entry point](contracts/src/workflow/v2/WorkflowVaultV2.sol)                 |
+| The program changed after a dispatch    | The Vault checks the authorized hash and epoch at settlement.                                | [Vault settlement module](contracts/src/workflow/v2/WorkflowVaultSettlementV2.sol) |
+| The same origin is delivered again      | An already settled payment cannot move funds a second time.                                  | [Workflow integration tests](contracts/test/integration/WorkflowV2.t.sol)          |
+| The owner deposits into their own Vault | Owner deposits are excluded from income sweep payment handling.                              | [Agent reaction module](contracts/src/workflow/v2/WorkflowAgentReactV2.sol)        |
+| A later action would exceed a cap       | Settlement rolls back the attempted path and records the outcome.                            | [Weekly budget tests](contracts/test/integration/WorkflowWeeklyBudget.t.sol)       |
+| A wallet approves a new implementation  | The owner can opt in to a factory-approved upgrade while keeping the Agent or Vault address. | [Upgrade design](docs/decisions/0003-opt-in-uups-upgrades.md)                      |
+
+### Operating bounds
+
+| Bound                                            | Value                                    |
+| ------------------------------------------------ | ---------------------------------------- |
+| Active workflows per Agent                       | 4                                        |
+| Program size                                     | Up to 15 nodes                           |
+| Checks and actions per path                      | Up to 3 of each                          |
+| Queued payment or transfer events                | Up to 8 per workflow                     |
+| Gas requested for a standard settlement callback | 1,200,000                                |
+| Standard callback payload lifetime               | 10 minutes                               |
+| Weekly spend reset                               | Monday at 00:00 UTC on the Vault’s clock |
+
+[Agent storage constants](contracts/src/workflow/v2/WorkflowAgentStorageV2.sol) · [Vault storage constants](contracts/src/workflow/v2/WorkflowVaultStorageV2.sol) · [Program bounds](contracts/src/workflow/v2/WorkflowProgramV2.sol)
+
+### Read a current Vault directly
+
+These commands use the public RPC and the deployed Unichain Mainnet Vault. They read ownership and the workflow authorization, and work with Foundry’s `cast` installed.
+
+```bash
+RPC=https://mainnet.unichain.org
+VAULT=0xbb09d647ebc2bc104e6e550122c489c4531a7bf0
+WORKFLOW=0xae1301f6db96f39b91e03564b03cbd9495dd6b86fca9704cf613981c59bd3b3f
+
+cast call "$VAULT" 'owner()(address)' --rpc-url "$RPC"
+cast call "$VAULT" 'agent()(address)' --rpc-url "$RPC"
+cast call "$VAULT" 'authorizations(bytes32)(bytes32,uint64,uint64,bool)' \
+  "$WORKFLOW" --rpc-url "$RPC"
 ```
 
-`npm run verify` is the repository gate and mirrors everything CI runs: formatting, design checks, lint, the secret scan, the Foundry format/build/test suite with its gas snapshot and coverage, the frontend and backend build, typecheck, unit tests, the generated-ABI drift check, and the Playwright browser flows against a local chain. Install the browser once with `npx playwright install chromium`; `npm run test:e2e` runs only the browser suite. The pre-push hook runs the full gate. The Codex stop hook runs `npm run verify:fast` through `node scripts/verify-changes.mjs --fast`. Running the app against the public testnets also needs `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and the same `WORKFLOW_V2_DEPLOYMENT` JSON on the backend and `VITE_WORKFLOW_V2_DEPLOYMENT` on the frontend. The shape is `{ lasna: { factory, startBlock }, unichain: { factory, startBlock }, base?: { factory, startBlock } }`. Set `VITE_WORKFLOW_V2_ACTIVATION=true` to allow new activations. Deployment steps are in [`docs/workflows.md`](docs/workflows.md).
+The authorization’s final boolean is false after cleanup. To verify the earlier payout, use the recorded callback from the current Vault in [Mainnet proof](#mainnet-proof). The contract state answers whether the rule is authorized now. The receipt answers what it did during the demonstrated run.
+
+## What the evidence covers
+
+| Evidence                | Environment                                  | Scope                                                                                                                   |
+| ----------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Mainnet income sweep    | Reactive Mainnet and Unichain Mainnet        | One recorded 1.20 USDC payment and one confirmed 0.20 USDC payout.                                                      |
+| Base factory receipt    | Base Mainnet                                 | Factory deployment and deployed bytecode.                                                                               |
+| Income sweep branches   | Lasna with Unichain Sepolia and Base Sepolia | Two payout amounts on each settlement chain.                                                                            |
+| Scheduled buys          | Lasna with Unichain Sepolia and Base Sepolia | One cron-driven USDC-to-WETH swap on each settlement chain.                                                             |
+| Captioned demo          | Hosted testnet UI                            | Recipe setup, the approval review, and inspection of recorded receipts.                                                 |
+| Local integration tests | Foundry                                      | Replays, rollback, spending ceilings, paused workflows, and cross-chain configuration under controlled test conditions. |
+
+### Find the same run in three places
+
+1. In the origin receipt, locate the token’s `Transfer` into the Vault or the Reactive cron event.
+2. In the Agent receipt, find `Dispatched` and match the origin network, transaction hash, and log index.
+3. In the callback, locate the Vault’s `Outcome` with that run ID. For a payment or swap, use the token transfer logs to confirm what moved.
+
+A read-only proof page makes this trace easier to share. Its links point back to independently inspectable transactions. Use the explorer receipts to verify a particular token movement.
+
+### Drafting and notifications
+
+- **Rulewright** can turn a sentence into a workflow draft for review. The user still chooses the final program and authorizes it with their wallet.
+- **Bookkeeper** answers questions about existing Rulebook data. The backend verifies a wallet-signed challenge and scopes tools to that session. The tools read contract state or indexed records. [Bookkeeper access and privacy](docs/assistant.md)
+- **Telegram** can send low funding, inactivity and run notifications. The on-chain Agent and Vault handle execution, and the notification worker reports its result. [Telegram configuration](docs/runbooks/telegram-notifications.md)
+
+## Testing and verification
+
+Use the small commands below to inspect the behavior behind a specific claim. The full CI gate is `npm run verify`.
+
+```sh
+# Replay, income-sweep owner filtering, and retry against the original payment
+forge test --root contracts \
+  --match-test 'test(CronRoutesOnceAndSettlementIgnoresAReplay|OwnerFundingIsNeitherDispatchedNorSettledAsPayment|BudgetRaceRetriesWithNewAttemptAndSettlesOriginOnlyOnce)'
+
+# Weekly cap, edit, rollback, and paused-watch behavior
+forge test --root contracts --match-contract WorkflowWeeklyBudgetTest
+
+# Settlement and chain configuration for Base and Unichain
+forge test --root contracts --match-contract WorkflowMainnetV2Test
+
+# Browser flow for building a workflow and inspecting evidence
+npx playwright test workflow-builder.spec.ts workflow-verification-v2.spec.ts workflow-proof-latency.spec.ts
+```
+
+The local contract tests exercise real Rulebook contracts with controlled system and callback calls. The browser checks drive the app in a local test environment. For configured token, pool, and oracle behavior on forked mainnet state, run the fork suite separately from a POSIX shell.
+
+```sh
+FOUNDRY_PROFILE=fork forge test --root contracts --match-contract WorkflowMainnetForkV2Test
+```
+
+| Layer                      | What the tests check                                                                        | Source                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Program                    | Validation of connected branches, bounded paths, amounts, and supported chain combinations  | [Program parser tests](contracts/test/integration/WorkflowV2.t.sol)                    |
+| Authorization              | Owner operations, Agent and Vault linking, opt-in upgrades, and a new epoch after rebinding | [Upgrade and repair tests](contracts/test/integration/WorkflowV2UpgradeAndFixes.t.sol) |
+| Settlement                 | Amount-based branches, matching callback identity, and one successful payout per origin     | [Settlement tests](contracts/test/integration/WorkflowV2.t.sol)                        |
+| Budgets                    | Independent asset ceilings, atomic rollback, reset boundaries, and retry admission          | [Weekly budget tests](contracts/test/integration/WorkflowWeeklyBudget.t.sol)           |
+| Mainnet market assumptions | Swap bounds and callback gas on forked state                                                | [Mainnet fork tests](contracts/test-fork/WorkflowMainnetForkV2.t.sol)                  |
+| App and API                | Builder, approvals, activity, read-only proof, and network routing                          | [Browser tests](frontend/e2e/) · [Backend tests](backend/test/)                        |
+
+### Check the active testnet factory record
+
+After building the contracts, the strict deployment check compares the recorded factories and their components with the compiled artifacts and live on-chain bytecode. It also checks that the local application configuration agrees with the deployment record when those settings are present.
+
+```sh
+forge build --root contracts
+npm run check:deployments -- --require-artifacts --base
+```
+
+The same deployed contract addresses are listed above for manual inspection. [Testnet deployment procedure](deployments/README.md#deploy-and-verify-a-testnet-candidate) · [CI workflow](.github/workflows/ci.yml)
+
+## Tech stack
+
+| Layer                  | Tools                                                                  |
+| ---------------------- | ---------------------------------------------------------------------- |
+| Contracts              | Solidity 0.8.29, Foundry, OpenZeppelin, Reactive contract interfaces   |
+| Blockchain integration | Reactive Omni, Unichain, Base, viem, wallet-signed authorizations      |
+| Frontend               | React, TypeScript, Vite, wagmi, React Flow                             |
+| Backend                | Fastify, TypeScript, Supabase/PostgreSQL, a cross-chain indexer        |
+| Verification           | Foundry integration and fork tests, Vitest, Playwright, GitHub Actions |
+
+## Project structure
+
+| Path                                                                                                                                                                           | What lives there                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| [Solidity contracts](contracts/src/workflow/v2/) · [Foundry tests](contracts/test/)                                                                                            | Agents, Vaults, factories, program validation, and settlement.                |
+| [Shared package](packages/shared/) · [Frontend workflows](frontend/src/workflows/)                                                                                             | The recipe catalog, program encoder, canvas, review screen, and proof viewer. |
+| [Backend workflows](backend/src/workflows/)                                                                                                                                    | The indexer and API that link origin, dispatch, and settlement receipts.      |
+| [Testnet deployment records](deployments/workflows-v2.json) · [Testnet smoke record](deployments/workflows-v2-smoke.json) · [Submission evidence](docs/submission-evidence.md) | Source revisions, addresses, receipt hashes, and cleanup transactions.        |
+
+## Built during the buildathon
+
+Rulebook was built for **Set It and Forget It**. The first repository commit is dated **November 16, 2026**, within the event window. [Repository history](https://github.com/zaikaman/Rulebook/commits/main/) · [Buildathon brief](https://blog.reactive.network/reactive-omni-buildathon-thirty-days-to-find-out-what-one-second-buys/)
+
+## Status and limitations
+
+- A live workflow needs watching credit for its Agent and callback credit for its Vault. The Vault principal used for an action is a separate balance. Reactive holds prepaid credit for future fees. [Funding and pause controls](docs/workflows.md)
 
 ## License
 
-[MIT](LICENSE). Reactive Network's system contract and callback proxy are theirs. This repository is the factories, the Agent, the Vault, and the app.
+[MIT](LICENSE)

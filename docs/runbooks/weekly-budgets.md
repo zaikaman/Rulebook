@@ -19,9 +19,9 @@ A gated payment or transfer trigger needs the waiting list because its origin lo
 
 Use the staged testnet deployment procedure for new factories and the opt-in upgrade procedure for existing ERC-1967 proxies. Keep the backend and frontend deployment settings aligned. The indexer scopes each deployment by the automation chain ID and Agent factory address. [Deployment and upgrades](../../deployments/README.md) · [Application release and rollback](production-release.md)
 
-## Live smoke
+## Live smoke procedure
 
-On each settlement chain being released, use a funded scheduled or price workflow and a separate payment or transfer workflow to verify retries.
+For a release that changes budget behavior, run these checks on each settlement chain being released. Use a funded scheduled or price workflow and a separate payment or transfer workflow. Record the resulting transaction hashes for that release. [Recorded buildathon runs](../submission-evidence.md)
 
 1. Settle one run whose gross USDC or WETH input is within the weekly limit. Confirm the `Outcome` status is `CONFIRMED`, `weeklyBudget` reports the increased spend, and the receipt carries a `BudgetSynced` event with the same limits, spend, and week start.
 2. Lower a limit below the week's spend, or spend the remaining amount, then let the next eligible event evaluate. Confirm the Agent requests no callback and removes the workflow's trigger subscriptions: `watchingPaused(workflow)` is true, `wakeBlock(workflow)` is the pinned reset block, no `Dispatched` event, no new Activity row, no settlement transaction, and no token balance change. The workflow stays active and stops consuming watching credit for its removed triggers. A callback that was already in flight still settles as `SKIPPED` with reason `WeeklyBudgetExceeded` and still shows **Run would exceed the weekly spending budget** in Activity and the public proof; that remains the last line of defense.
@@ -34,5 +34,5 @@ On each settlement chain being released, use a funded scheduled or price workflo
 - The gas snapshot is reviewed, including the multi-action callback headroom.
 - The browser checks pass at desktop and mobile widths, including the edit dialog's keyboard path.
 - A subagent or second reviewer checks enforcement, the budget mirror and gated dispatch, stale-edit rejection, the skip reason, and the cutover configuration.
-- The smoke records a gated trigger with no settlement transaction and a queued event that retries once the budget permits.
-- CI is green and the production smoke above is recorded.
+- Record a gated trigger and a queued event that retries once the budget permits, with the outcome of each check.
+- Confirm CI passes and attach the recorded smoke results.
