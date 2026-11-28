@@ -27,7 +27,7 @@ GitHub Actions is the deployment trigger. If an existing host has automatic Git 
 
 ## Release the hosted mainnet app
 
-The Agent factory on Reactive Mainnet and Vault factories on Unichain and Base have been deployed. The hosted builder currently serves testnet. [Mainnet contract addresses](../../README.md#deployed-contracts) · [Mainnet income sweep](../submission-evidence.md#mainnet-income-sweep)
+The Agent factory on Reactive Mainnet and Vault factories on Unichain and Base have been deployed. The hosted builder serves both network environments when the verified mainnet deployment record is included in the release. [Mainnet contract addresses](../../README.md#deployed-contracts) · [Mainnet income sweep](../submission-evidence.md#mainnet-income-sweep)
 
 For a hosted mainnet release, verify and promote the staged mainnet deployment record. Include the resulting `deployments/workflows-v2-mainnet.json` in the release commit and align Heroku’s `WORKFLOW_V2_MAINNET_DEPLOYMENT` with that record. The Vercel build derives its public configuration from the same record. The release checks the mainnet API and hosted frontend before completion. [Release script](../../scripts/deploy-production.mjs) · [Deployment verification](../../deployments/README.md)
 

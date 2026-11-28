@@ -1,0 +1,53 @@
+[
+  {
+    "name": "Reactive Mainnet",
+    "chainId": 1597,
+    "contract": "WorkflowAgentFactoryV2",
+    "address": "0x835e1185187d75d71ff235f1b9f1cf44e82b713f",
+    "validator": "0x25f721bd205751cc38ba5ba923b89ab485d29583",
+    "implementation": "0x574bd216f4b19fec19df0d37d5dc399518452000",
+    "blockNumber": 10721366,
+    "transactionHash": "0xe1154ebc2b262b5af25940d07994db228ab8c6c109ed9cff8dfe26b5524d7264",
+    "explorer": "https://reactscan.net/tx/0xe1154ebc2b262b5af25940d07994db228ab8c6c109ed9cff8dfe26b5524d7264",
+    "source": "commit",
+    "commit": "8374e68e876c0a06ffdfa9802620feb29c26cd28",
+    "dirty": false,
+    "confirmedAt": "2026-11-28T13:37:23.000Z",
+    "creationInputHash": "0x2ee2b0e6b7c1ae9ef572bef4d6cdbc7acbc19cab6a9a3d2f9e7fe15c85162f5f",
+    "runtimeCodeHash": "0x82596b268fa34c391ee53abaeeea8fa01464e1366583dcc6dce6a3567ea9c2a9"
+  },
+  {
+    "name": "Unichain",
+    "chainId": 130,
+    "contract": "WorkflowVaultFactoryV2",
+    "address": "0x574bd216f4b19fec19df0d37d5dc399518452000",
+    "validator": "0x25f721bd205751cc38ba5ba923b89ab485d29583",
+    "implementation": "0x11a75189d004199530347b52a811dc5ea85ee6e6",
+    "blockNumber": 65124704,
+    "transactionHash": "0x926acfa386689821ce9fa0070a3e09ef02cc8a54fbdad3c3d94b0fe0645d705a",
+    "explorer": "https://uniscan.xyz/tx/0x926acfa386689821ce9fa0070a3e09ef02cc8a54fbdad3c3d94b0fe0645d705a",
+    "source": "commit",
+    "commit": "8374e68e876c0a06ffdfa9802620feb29c26cd28",
+    "dirty": false,
+    "confirmedAt": "2026-11-28T13:37:43.000Z",
+    "creationInputHash": "0xe6458bc7c528a8eaf3c3ccbc4affb019a90bdf1bc0b445574d90784c7b4ee127",
+    "runtimeCodeHash": "0x000a50d531034afc5f435ac2eb0e81dccb63eda3a133ba5258ca5bb6962d1913"
+  },
+  {
+    "name": "Base",
+    "chainId": 8453,
+    "contract": "WorkflowVaultFactoryV2",
+    "address": "0x4ffaff13393e73e775c2d3160bc8036ba45123d5",
+    "validator": "0xf9895556628fa5e779bb2f3640bf33a960cef7ec",
+    "implementation": "0x0fbca86898c2a35b06ec3740b934e6b8c725cb58",
+    "blockNumber": 63415582,
+    "transactionHash": "0x2efc2de62b9a0008b40b76a4726e36e5cb7d23310685e3c4e7ba8b5a6395d8a0",
+    "explorer": "https://basescan.org/tx/0x2efc2de62b9a0008b40b76a4726e36e5cb7d23310685e3c4e7ba8b5a6395d8a0",
+    "source": "commit",
+    "commit": "8374e68e876c0a06ffdfa9802620feb29c26cd28",
+    "dirty": false,
+    "confirmedAt": "2026-11-28T13:44:52.000Z",
+    "creationInputHash": "0xdda54cb26923ac18530589a984ba94bd34778806bbdf49f8fc473c5c6cab81c1",
+    "runtimeCodeHash": "0x5e371f91693e25232f47690e26d5a41aa7bfcdf3fe2465b264da634bc1fcc010"
+  }
+]

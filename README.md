@@ -56,7 +56,7 @@ When you get paid at irregular times, setting aside money for taxes or savings m
 
 ## Evidence
 
-The current deployments have **one mainnet income sweep and six testnet runs**. The testnet runs cover both payout branches and scheduled buys on Unichain Sepolia and Base Sepolia. Each trail links the origin, the Reactive decision, and the destination callback.
+The current deployments have **seven mainnet and six testnet receipt trails**. The featured 1.20 USDC sweep is followed by the release checks on Unichain and Base. Each trail links the origin event, the Reactive dispatch, and the destination callback.
 
 ### Mainnet proof
 
@@ -68,7 +68,20 @@ The current deployments have **one mainnet income sweep and six testnet runs**. 
 
 In the second receipt, the Agent’s `Dispatched` event points back to the payment and its log index. In the third, the Vault’s `Outcome` carries the same run ID and a confirmed status. The USDC `Transfer` in that receipt proves the payout.
 
-Run ID `0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca`. [Contract addresses](#deployed-contracts) · [Cleanup receipts and deployed source](docs/submission-evidence.md#mainnet-income-sweep)
+Run ID `0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca`. [Contract addresses](#deployed-contracts) · [Run details and deployed source](docs/submission-evidence.md#mainnet-income-sweep)
+
+### Mainnet release receipt trails
+
+The release checks exercised both income-sweep branches and a scheduled USDC-to-WETH buy on each mainnet settlement chain. All amounts are real USDC. [Release smoke record](deployments/workflows-v2-mainnet-smoke.json)
+
+| Settlement chain | Observed outcome             | Origin                                                                                                      | Reactive Mainnet                                                                                        | Settlement                                                                                             |
+| ---------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Unichain Mainnet | 0.035 USDC → 0.01 USDC sent  | [USDC transfer](https://uniscan.xyz/tx/0xf90ad71eb2329c208c3631a73f2ef2ecefaea021b6e7da997c7797086e27e404)  | [Dispatch](https://reactscan.net/tx/0xe778aa5adf73fcd8ee8688eed9c9ef341b8c7a4e7283acb91a0f9565525907ce) | [Callback](https://uniscan.xyz/tx/0xc81aba97d54cdfa469c8ce450603119d6f9c8d7a0bd263dea4d3f74c211b4859)  |
+| Unichain Mainnet | 0.02 USDC → 0.005 USDC sent  | [USDC transfer](https://uniscan.xyz/tx/0x17f8bbc55545254cfdb41108ea5f1ff744a30193a54ef07a6256d1e4f497281a)  | [Dispatch](https://reactscan.net/tx/0xb68c696e6838b821810dff0c7156da8ea2c283aad5b56e6f18ac28c894c1be0f) | [Callback](https://uniscan.xyz/tx/0x0e09ab05e9e4180b29d15790da305b60f5fc698b44ca8ebd6dba64ef533ded61)  |
+| Unichain Mainnet | 0.01 USDC → WETH             | [Cron100 tick](https://reactscan.net/tx/0x92f880ee17e4031e2d3a3d88d970601e3c057c7be34a800b0be0442c709e2415) | [Dispatch](https://reactscan.net/tx/0x995963a9db7bb2cb0f1dc2ab4d395ff73fa6c22dde29e5f69147e38c32778421) | [Callback](https://uniscan.xyz/tx/0x3dadf77a4b3a2cc0c5649fc63956f74e402d1aca91a6ca7ef6154cc4c453e620)  |
+| Base Mainnet     | 0.014 USDC → 0.004 USDC sent | [USDC transfer](https://basescan.org/tx/0xcad14ca206eb023823fb6f333df82ce2369fdf3bf541073fd1a06269f8b4da7a) | [Dispatch](https://reactscan.net/tx/0x125f8f98f49f35276c5052a10b8e4298157f17fc322fe7fee9fd408a04df41c1) | [Callback](https://basescan.org/tx/0x140942bd3bee96d3af337f633d4570ac3bc91a6dc843507e020b30291425f367) |
+| Base Mainnet     | 0.006 USDC → 0.002 USDC sent | [USDC transfer](https://basescan.org/tx/0xd77b866ce175302c7a3e137c767be58cb64a77dab1f4e78698d8aadfa8eaddb8) | [Dispatch](https://reactscan.net/tx/0xbc048752c383c390c79305033e5bb9fddb9f36860559397fc018b1d04f8716f7) | [Callback](https://basescan.org/tx/0x212d5eea4703c55c19e2b95ee0bc6d23087267324de4735be288eddf7e071296) |
+| Base Mainnet     | 0.01 USDC → WETH             | [Cron100 tick](https://reactscan.net/tx/0x98ea97d4e0ce5d1e2beb79ed23883d25ea901c77c351b4320f03da2ac8073be7) | [Dispatch](https://reactscan.net/tx/0x6953dc6edf19051e2547a9227cb70f57bf188e2c526ffc8f9710adbcbfb70938) | [Callback](https://basescan.org/tx/0xed4037e3d1f38abaa36ff738e59210ff63acb1d1ebd6cb95cacc4f74f812f118) |
 
 ### Testnet receipt trails
 
@@ -121,12 +134,12 @@ The repo uses npm workspaces for contracts, the shared package, backend, and fro
 | -------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Reactive Mainnet (`1597`)  | Agent factory | [`0x835e1185187d75d71ff235f1b9f1cf44e82b713f`](https://reactscan.net/address/0x835e1185187d75d71ff235f1b9f1cf44e82b713f)                   | [Creation](https://reactscan.net/tx/0xe1154ebc2b262b5af25940d07994db228ab8c6c109ed9cff8dfe26b5524d7264)                   | [`0x68F69958dadd623D451aa7F0E3039a212Da3f275`](https://reactscan.net/address/0x68F69958dadd623D451aa7F0E3039a212Da3f275)                   |
 | Unichain Mainnet (`130`)   | Vault factory | [`0x574bd216f4b19fec19df0d37d5dc399518452000`](https://uniscan.xyz/address/0x574bd216f4b19fec19df0d37d5dc399518452000)                     | [Creation](https://uniscan.xyz/tx/0x926acfa386689821ce9fa0070a3e09ef02cc8a54fbdad3c3d94b0fe0645d705a)                     | [`0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0`](https://uniscan.xyz/address/0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0)                     |
-| Base Mainnet (`8453`)      | Vault factory | [`0x4ffaff13393e73e775c2d3160bc8036ba45123d5`](https://basescan.org/address/0x4ffaff13393e73e775c2d3160bc8036ba45123d5)                    | [Creation](https://basescan.org/tx/0x2efc2de62b9a0008b40b76a4726e36e5cb7d23310685e3c4e7ba8b5a6395d8a0)                    | —                                                                                                                                          |
+| Base Mainnet (`8453`)      | Vault factory | [`0x4ffaff13393e73e775c2d3160bc8036ba45123d5`](https://basescan.org/address/0x4ffaff13393e73e775c2d3160bc8036ba45123d5)                    | [Creation](https://basescan.org/tx/0x2efc2de62b9a0008b40b76a4726e36e5cb7d23310685e3c4e7ba8b5a6395d8a0)                    | [`0x4DdF336d9c12E390A541F43F2e222953fbb749fe`](https://basescan.org/address/0x4DdF336d9c12E390A541F43F2e222953fbb749fe)                    |
 | Reactive Lasna (`5318007`) | Agent factory | [`0xe8779e7c2eef222d8df44191ef1a7993df5778bf`](https://lasna.reactscan.net/address/0xe8779e7c2eef222d8df44191ef1a7993df5778bf)             | [Creation](https://lasna.reactscan.net/tx/0x0fd13fd16bb54f2b1396f4f269cf7315180146c47acce4905b1bfd539d439c22)             | [`0x026B69EBF52aE7F0568B544A41B805bdcfa9746a`](https://lasna.reactscan.net/address/0x026B69EBF52aE7F0568B544A41B805bdcfa9746a)             |
 | Unichain Sepolia (`1301`)  | Vault factory | [`0x273f4b5ed558326ac3355a84f5f60e291c7db6d6`](https://unichain-sepolia.blockscout.com/address/0x273f4b5ed558326ac3355a84f5f60e291c7db6d6) | [Creation](https://unichain-sepolia.blockscout.com/tx/0x66fad58a7add12ed3f20e5c04798df752da0e6453177ea24e9ac2df0071926e8) | [`0xb814D7C2246903AAf83767e07EC0660508483c52`](https://unichain-sepolia.blockscout.com/address/0xb814D7C2246903AAf83767e07EC0660508483c52) |
 | Base Sepolia (`84532`)     | Vault factory | [`0x5a7c7c075a0cc782c5f6167f2344e83b00937851`](https://base-sepolia.blockscout.com/address/0x5a7c7c075a0cc782c5f6167f2344e83b00937851)     | [Creation](https://base-sepolia.blockscout.com/tx/0x319f930faf3d392a500934dc82beaf1978ec66e9bdc0adfabfc7f49cfc88a4f2)     | [`0x8B343a19Ba9c3E53c8eCd968F525e8edB5f24e31`](https://base-sepolia.blockscout.com/address/0x8B343a19Ba9c3E53c8eCd968F525e8edB5f24e31)     |
 
-The hosted builder is available in testnet mode. Mainnet receipts are linked directly through the explorers. [Mainnet source revision](https://github.com/zaikaman/Rulebook/tree/8374e68e876c0a06ffdfa9802620feb29c26cd28/contracts/src/workflow/v2) · [Active testnet source revision](https://github.com/zaikaman/Rulebook/tree/7eb7cc9506f6e07557a4377501936d79b5bb2dc3/contracts/src/workflow/v2) · [Testnet deployment record](deployments/workflows-v2.json)
+The hosted builder supports both Testnet and Mainnet. The testnet walkthrough uses Lasna, and the recorded real-USDC proof uses Reactive Mainnet. [Mainnet source revision](https://github.com/zaikaman/Rulebook/tree/8374e68e876c0a06ffdfa9802620feb29c26cd28/contracts/src/workflow/v2) · [Active testnet source revision](https://github.com/zaikaman/Rulebook/tree/7eb7cc9506f6e07557a4377501936d79b5bb2dc3/contracts/src/workflow/v2) · [Testnet deployment record](deployments/workflows-v2.json) · [Mainnet deployment record](deployments/workflows-v2-mainnet.json) · [Mainnet release smoke](deployments/workflows-v2-mainnet-smoke.json)
 
 ## Contents
 
@@ -438,31 +451,26 @@ The mainnet and testnet examples exercise the normal callback path. The Foundry 
 
 ### Read a current Vault directly
 
-These commands use the public RPC and the deployed Unichain Mainnet Vault. They read ownership and the workflow authorization, and work with Foundry’s `cast` installed.
+These commands use the public RPC and the deployed Unichain Mainnet Vault. They read the owner and linked Agent, and work with Foundry’s `cast` installed.
 
 ```bash
 RPC=https://mainnet.unichain.org
 VAULT=0xbb09d647ebc2bc104e6e550122c489c4531a7bf0
-WORKFLOW=0xae1301f6db96f39b91e03564b03cbd9495dd6b86fca9704cf613981c59bd3b3f
 
 cast call "$VAULT" 'owner()(address)' --rpc-url "$RPC"
 cast call "$VAULT" 'agent()(address)' --rpc-url "$RPC"
-cast call "$VAULT" 'authorizations(bytes32)(bytes32,uint64,uint64,bool)' \
-  "$WORKFLOW" --rpc-url "$RPC"
 ```
-
-The authorization’s final boolean is false after cleanup. To verify the earlier payout, use the recorded callback from the current Vault in [Mainnet proof](#mainnet-proof). The contract state answers whether the rule is authorized now. The receipt answers what it did during the demonstrated run.
 
 ## What the evidence covers
 
-| Evidence                | Environment                                  | Scope                                                                                                                   |
-| ----------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Mainnet income sweep    | Reactive Mainnet and Unichain Mainnet        | One recorded 1.20 USDC payment and one confirmed 0.20 USDC payout.                                                      |
-| Base factory receipt    | Base Mainnet                                 | Factory deployment and deployed bytecode.                                                                               |
-| Income sweep branches   | Lasna with Unichain Sepolia and Base Sepolia | Two payout amounts on each settlement chain.                                                                            |
-| Scheduled buys          | Lasna with Unichain Sepolia and Base Sepolia | One cron-driven USDC-to-WETH swap on each settlement chain.                                                             |
-| Captioned demo          | Hosted testnet UI                            | Recipe setup, the approval review, and inspection of recorded receipts.                                                 |
-| Local integration tests | Foundry                                      | Replays, rollback, spending ceilings, paused workflows, and cross-chain configuration under controlled test conditions. |
+| Evidence                | Environment                                     | Scope                                                                                                                   |
+| ----------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Mainnet income sweep    | Reactive Mainnet and Unichain Mainnet           | One recorded 1.20 USDC payment and one confirmed 0.20 USDC payout.                                                      |
+| Mainnet release smoke   | Reactive Mainnet with Unichain and Base Mainnet | Both sweep branches and a scheduled buy on each settlement chain.                                                       |
+| Income sweep branches   | Lasna with Unichain Sepolia and Base Sepolia    | Two payout amounts on each settlement chain.                                                                            |
+| Scheduled buys          | Lasna with Unichain Sepolia and Base Sepolia    | One cron-driven USDC-to-WETH swap on each settlement chain.                                                             |
+| Captioned demo          | Hosted testnet UI                               | Recipe setup, the approval review, and inspection of recorded receipts.                                                 |
+| Local integration tests | Foundry                                         | Replays, rollback, spending ceilings, paused workflows, and cross-chain configuration under controlled test conditions. |
 
 ### Find the same run in three places
 
@@ -540,7 +548,7 @@ The same deployed contract addresses are listed above for manual inspection. [Te
 | [Solidity contracts](contracts/src/workflow/v2/) · [Foundry tests](contracts/test/)                                                                                            | Agents, Vaults, factories, program validation, and settlement.                |
 | [Shared package](packages/shared/) · [Frontend workflows](frontend/src/workflows/)                                                                                             | The recipe catalog, program encoder, canvas, review screen, and proof viewer. |
 | [Backend workflows](backend/src/workflows/)                                                                                                                                    | The indexer and API that link origin, dispatch, and settlement receipts.      |
-| [Testnet deployment records](deployments/workflows-v2.json) · [Testnet smoke record](deployments/workflows-v2-smoke.json) · [Submission evidence](docs/submission-evidence.md) | Source revisions, addresses, receipt hashes, and cleanup transactions.        |
+| [Testnet deployment records](deployments/workflows-v2.json) · [Testnet smoke record](deployments/workflows-v2-smoke.json) · [Submission evidence](docs/submission-evidence.md) | Source revisions, addresses, and receipt hashes.                              |
 
 ## Built during the buildathon
 
@@ -548,6 +556,7 @@ Rulebook was built for **Set It and Forget It**. The first repository commit is 
 
 ## Status and limitations
 
+- The video walkthrough uses Testnet. The featured real-USDC sweep ran on Unichain Mainnet through Reactive Mainnet. The release smoke records both sweep branches and a scheduled buy on Unichain and Base Mainnet. [Mainnet release smoke](deployments/workflows-v2-mainnet-smoke.json)
 - A live workflow needs watching credit for its Agent and callback credit for its Vault. The Vault principal used for an action is a separate balance. Reactive holds prepaid credit for future fees. [Funding and pause controls](docs/workflows.md)
 
 ## License

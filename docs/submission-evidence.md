@@ -23,17 +23,28 @@ The Agent’s `Dispatched` event identifies the origin transaction and log index
 
 The deployed bytecode was checked against the compiled artifacts from the recorded source revision. [Agent factory deployment](https://reactscan.net/tx/0xe1154ebc2b262b5af25940d07994db228ab8c6c109ed9cff8dfe26b5524d7264) · [Vault factory deployment](https://uniscan.xyz/tx/0x926acfa386689821ce9fa0070a3e09ef02cc8a54fbdad3c3d94b0fe0645d705a) · [Deployed source](https://github.com/zaikaman/Rulebook/tree/8374e68e876c0a06ffdfa9802620feb29c26cd28/contracts/src/workflow/v2)
 
-After settlement, the owner revoked the Vault authorization, disabled the Agent workflow, and withdrew the remaining 1.00 USDC. [Revoke](https://uniscan.xyz/tx/0x61ecf13968864efc7f34134cf84717daf230cf553f55b489d48f2a9c95f73144) · [Disable](https://reactscan.net/tx/0x59836c669bce7a990ac9146f282e02e5c3ffcafc2061b9f4b97f2af6cff55993) · [Withdraw](https://uniscan.xyz/tx/0x0e99a7a337f170e8eb0a37f1db28d545fd274a1066a61f259741cb778d34aef8)
-
 ## Base Mainnet deployment
 
-The Base Mainnet (8453) Vault factory was deployed from the same source revision and passed the same bytecode and configuration checks. The income-sweep receipt trail above was recorded on Unichain and Reactive Mainnet.
+The Base Mainnet (8453) Vault factory was deployed from the same source revision and passed the same bytecode and configuration checks. The release smoke below also confirms callbacks on Base Mainnet.
 
 [Base Vault factory 0x4ffaff13393e73e775c2d3160bc8036ba45123d5](https://basescan.org/address/0x4ffaff13393e73e775c2d3160bc8036ba45123d5) · [Factory creation receipt](https://basescan.org/tx/0x2efc2de62b9a0008b40b76a4726e36e5cb7d23310685e3c4e7ba8b5a6395d8a0)
 
+## Mainnet release receipt trails
+
+The release checks exercised both income-sweep branches and a scheduled USDC-to-WETH buy on each mainnet settlement chain. All amounts are real USDC. [Release smoke record](../deployments/workflows-v2-mainnet-smoke.json)
+
+| Settlement chain | Observed outcome             | Origin                                                                                                      | Reactive Mainnet                                                                                        | Settlement                                                                                             |
+| ---------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Unichain Mainnet | 0.035 USDC → 0.01 USDC sent  | [USDC transfer](https://uniscan.xyz/tx/0xf90ad71eb2329c208c3631a73f2ef2ecefaea021b6e7da997c7797086e27e404)  | [Dispatch](https://reactscan.net/tx/0xe778aa5adf73fcd8ee8688eed9c9ef341b8c7a4e7283acb91a0f9565525907ce) | [Callback](https://uniscan.xyz/tx/0xc81aba97d54cdfa469c8ce450603119d6f9c8d7a0bd263dea4d3f74c211b4859)  |
+| Unichain Mainnet | 0.02 USDC → 0.005 USDC sent  | [USDC transfer](https://uniscan.xyz/tx/0x17f8bbc55545254cfdb41108ea5f1ff744a30193a54ef07a6256d1e4f497281a)  | [Dispatch](https://reactscan.net/tx/0xb68c696e6838b821810dff0c7156da8ea2c283aad5b56e6f18ac28c894c1be0f) | [Callback](https://uniscan.xyz/tx/0x0e09ab05e9e4180b29d15790da305b60f5fc698b44ca8ebd6dba64ef533ded61)  |
+| Unichain Mainnet | 0.01 USDC → WETH             | [Cron100 tick](https://reactscan.net/tx/0x92f880ee17e4031e2d3a3d88d970601e3c057c7be34a800b0be0442c709e2415) | [Dispatch](https://reactscan.net/tx/0x995963a9db7bb2cb0f1dc2ab4d395ff73fa6c22dde29e5f69147e38c32778421) | [Callback](https://uniscan.xyz/tx/0x3dadf77a4b3a2cc0c5649fc63956f74e402d1aca91a6ca7ef6154cc4c453e620)  |
+| Base Mainnet     | 0.014 USDC → 0.004 USDC sent | [USDC transfer](https://basescan.org/tx/0xcad14ca206eb023823fb6f333df82ce2369fdf3bf541073fd1a06269f8b4da7a) | [Dispatch](https://reactscan.net/tx/0x125f8f98f49f35276c5052a10b8e4298157f17fc322fe7fee9fd408a04df41c1) | [Callback](https://basescan.org/tx/0x140942bd3bee96d3af337f633d4570ac3bc91a6dc843507e020b30291425f367) |
+| Base Mainnet     | 0.006 USDC → 0.002 USDC sent | [USDC transfer](https://basescan.org/tx/0xd77b866ce175302c7a3e137c767be58cb64a77dab1f4e78698d8aadfa8eaddb8) | [Dispatch](https://reactscan.net/tx/0xbc048752c383c390c79305033e5bb9fddb9f36860559397fc018b1d04f8716f7) | [Callback](https://basescan.org/tx/0x212d5eea4703c55c19e2b95ee0bc6d23087267324de4735be288eddf7e071296) |
+| Base Mainnet     | 0.01 USDC → WETH             | [Cron100 tick](https://reactscan.net/tx/0x98ea97d4e0ce5d1e2beb79ed23883d25ea901c77c351b4320f03da2ac8073be7) | [Dispatch](https://reactscan.net/tx/0x6953dc6edf19051e2547a9227cb70f57bf188e2c526ffc8f9710adbcbfb70938) | [Callback](https://basescan.org/tx/0xed4037e3d1f38abaa36ff738e59210ff63acb1d1ebd6cb95cacc4f74f812f118) |
+
 ## Active testnet deployment
 
-These are the contracts used in the November 28, 2026 testnet runs. The smoke wallets revoked and disabled the four workflows after verification. The public proofs remain available.
+These are the contracts used in the November 28, 2026 testnet runs.
 
 | Network          | Factory                                                                                                                                    | Contract that ran the workflow                                                                                                             |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -41,7 +52,7 @@ These are the contracts used in the November 28, 2026 testnet runs. The smoke wa
 | Unichain Sepolia | [`0x273f4b5ed558326ac3355a84f5f60e291c7db6d6`](https://unichain-sepolia.blockscout.com/address/0x273f4b5ed558326ac3355a84f5f60e291c7db6d6) | [`0xb814D7C2246903AAf83767e07EC0660508483c52`](https://unichain-sepolia.blockscout.com/address/0xb814D7C2246903AAf83767e07EC0660508483c52) |
 | Base Sepolia     | [`0x5a7c7c075a0cc782c5f6167f2344e83b00937851`](https://base-sepolia.blockscout.com/address/0x5a7c7c075a0cc782c5f6167f2344e83b00937851)     | [`0x8B343a19Ba9c3E53c8eCd968F525e8edB5f24e31`](https://base-sepolia.blockscout.com/address/0x8B343a19Ba9c3E53c8eCd968F525e8edB5f24e31)     |
 
-The factory record contains the deployment transactions, bytecode hashes, and source revision. The smoke record contains the authorization, run, and cleanup transactions. [Factory record](../deployments/workflows-v2.json) · [Smoke record](../deployments/workflows-v2-smoke.json) · [Deployed source](https://github.com/zaikaman/Rulebook/tree/7eb7cc9506f6e07557a4377501936d79b5bb2dc3/contracts/src/workflow/v2)
+The factory record contains the deployment transactions, bytecode hashes, and source revision. The smoke record contains the run IDs and corresponding receipt hashes. [Factory record](../deployments/workflows-v2.json) · [Smoke record](../deployments/workflows-v2-smoke.json) · [Deployed source](https://github.com/zaikaman/Rulebook/tree/7eb7cc9506f6e07557a4377501936d79b5bb2dc3/contracts/src/workflow/v2)
 
 ## Complete transaction trails
 
@@ -74,13 +85,13 @@ The proof page numbers paths from one. The stored path index in the smoke record
 
 ## Submission checklist
 
-| Requirement                              | Result                                                                                                                             |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Public source repository and MIT license | [Public GitHub repository](https://github.com/zaikaman/Rulebook) with the [MIT license](../LICENSE).                               |
-| Active Workflow V2 factories             | [Mainnet addresses](../README.md#deployed-contracts) and [testnet records](../deployments/workflows-v2.json).                      |
-| Origin → Reactive → callback             | [One mainnet income sweep](#mainnet-income-sweep) and [six runs from the current testnet factories](#complete-transaction-trails). |
-| Hosted app                               | [rulebook-chi.vercel.app](https://rulebook-chi.vercel.app).                                                                        |
-| Demo video under three minutes           | [90-second video](demo/rulebook-buildathon.mp4) and [transcript](demo/README.md).                                                  |
+| Requirement                              | Result                                                                                                        |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Public source repository and MIT license | [Public GitHub repository](https://github.com/zaikaman/Rulebook) with the [MIT license](../LICENSE).          |
+| Active Workflow V2 factories             | [Mainnet addresses](../README.md#deployed-contracts) and [testnet records](../deployments/workflows-v2.json). |
+| Origin → Reactive → callback             | [Seven mainnet trails](#mainnet-income-sweep) and [six testnet trails](#complete-transaction-trails).         |
+| Hosted app                               | [rulebook-chi.vercel.app](https://rulebook-chi.vercel.app).                                                   |
+| Demo video under three minutes           | [90-second video](demo/rulebook-buildathon.mp4) and [transcript](demo/README.md).                             |
 
 - [Hosted app](https://rulebook-chi.vercel.app)
 - [Public repository](https://github.com/zaikaman/Rulebook)
