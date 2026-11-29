@@ -2,7 +2,9 @@
 pragma solidity 0.8.29;
 
 import {Test} from "forge-std/Test.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {ChainConfig} from "../../src/chain/ChainConfig.sol";
+import {IV3SwapRouter} from "../../src/shared/UniswapV3.sol";
 import {WorkflowProgramV2 as P} from "../../src/workflow/v2/WorkflowProgramV2.sol";
 import {WorkflowProtocolsV2} from "../../src/workflow/v2/WorkflowProtocolsV2.sol";
 import {WorkflowVaultStorageV2} from "../../src/workflow/v2/WorkflowVaultStorageV2.sol";
@@ -13,7 +15,32 @@ import {MockV3Router} from "../mocks/MockV3Router.sol";
 uint24 constant POOL_FEE = 3_000;
 uint256 constant POOL_PRICE = 2_000e18;
 
+contract ReentrantV3Router {
+    error NestedExecutionSucceeded();
+
+    function exactInputSingle(IV3SwapRouter.ExactInputSingleParams calldata)
+        external
+        payable
+        returns (uint256)
+    {
+        P.Run memory run;
+        WorkflowVaultV2(payable(msg.sender)).execute(address(0), bytes32(0), run);
+        revert NestedExecutionSucceeded();
+    }
+}
+
 contract SettlementHandler is Test {
+    error RouterRejected();
+
+    enum RouterMode {
+        Normal,
+        Underfill,
+        Revert,
+        FalseReturn,
+        MalformedReturn,
+        Reenter
+    }
+
     bytes32 private constant PAYMENT = keccak256("invariant settlement payment");
     bytes32 private constant BUY = keccak256("invariant buy");
     bytes32 private constant SELL = keccak256("invariant sell");
@@ -55,29 +82,14 @@ contract SettlementHandler is Test {
         wethClaim = weth_.balanceOf(address(vault_));
     }
 
-    function trade(bool sell, uint96 seed, bool hostile) external {
+    function trade(bool sell, uint96 seed, uint8 routerMode) external {
         uint96 amount = sell ? uint96(bound(seed, 0.001 ether, 0.01 ether)) : _paymentAmount(seed);
         bytes32 workflow = sell ? SELL : BUY;
         P.Run memory run = _authorize(workflow, sell ? P.SELL : P.BUY, amount, 0);
         bytes32 runId = _id(workflow, run);
         uint256 swapsBefore = router.swapCount();
-        if (hostile) {
-            bytes32 before = _funds();
-            uint8 failed = vault.FAILED();
-            router.setForcedOut(true, 1, true);
-            vm.expectEmit(true, true, false, true, address(vault));
-            emit WorkflowVaultStorageV2.Outcome(
-                workflow,
-                runId,
-                run.epoch,
-                failed,
-                type(uint8).max,
-                WorkflowProtocolsV2.SlippageExceeded.selector
-            );
-            _execute(workflow, run, runId, failed);
-            router.setForcedOut(false, 0, false);
-            assertEq(_funds(), before, "underfilled swap kept a token transfer");
-            assertEq(router.swapCount(), swapsBefore, "underfilled swap changed router storage");
+        RouterMode mode = RouterMode(routerMode % (uint8(type(RouterMode).max) + 1));
+        if (mode != RouterMode.Normal && _checkRouterFault(mode, workflow, run, runId)) {
             return;
         }
 
@@ -118,6 +130,63 @@ contract SettlementHandler is Test {
         _execute(workflow, run, runId, vault.CONFIRMED());
         assertEq(_funds(), settled, "replayed swap moved funds");
         assertEq(router.swapCount(), swapsBefore + 1, "replayed swap reached router");
+    }
+
+    /// @return terminal Whether the vault recorded a failure and blocked redelivery.
+    function _checkRouterFault(RouterMode mode, bytes32 workflow, P.Run memory run, bytes32 runId)
+        private
+        returns (bool terminal)
+    {
+        address target = address(router);
+        bytes4 callSelector = IV3SwapRouter.exactInputSingle.selector;
+        uint256 swapsBefore = router.swapCount();
+        bytes32 before = _funds();
+        bytes4 reason = WorkflowProtocolsV2.SlippageExceeded.selector;
+        bytes memory routerCode;
+
+        if (mode == RouterMode.Underfill) {
+            router.setForcedOut(true, 1, true);
+        } else if (mode == RouterMode.Revert) {
+            reason = RouterRejected.selector;
+            vm.mockCallRevert(target, callSelector, abi.encodeWithSelector(reason));
+        } else if (mode == RouterMode.FalseReturn) {
+            // The router ABI expects uint256. An ABI-encoded false decodes as zero output.
+            vm.mockCall(target, callSelector, abi.encode(false));
+        } else if (mode == RouterMode.MalformedReturn) {
+            vm.mockCall(target, callSelector, hex"deadbeef");
+        } else {
+            reason = ReentrancyGuard.ReentrancyGuardReentrantCall.selector;
+            routerCode = target.code;
+            vm.etch(target, type(ReentrantV3Router).runtimeCode);
+        }
+
+        terminal = mode != RouterMode.MalformedReturn;
+        uint8 failed = vault.FAILED();
+        if (terminal) {
+            vm.expectEmit(true, true, false, true, address(vault));
+            emit WorkflowVaultStorageV2.Outcome(
+                workflow, runId, run.epoch, failed, type(uint8).max, reason
+            );
+            _execute(workflow, run, runId, failed);
+        } else {
+            // Short return data makes the ABI decoder revert without an error payload.
+            vm.prank(callbackProxy);
+            vm.expectRevert(WorkflowVaultStorageV2.SettlementInterrupted.selector);
+            vault.execute(agent, workflow, run);
+            assertEq(vault.outcomes(runId), 0, "malformed return recorded an outcome");
+        }
+
+        if (mode == RouterMode.Underfill) router.setForcedOut(false, 0, false);
+        else if (mode == RouterMode.Reenter) vm.etch(target, routerCode);
+        else vm.clearMockedCalls();
+
+        assertEq(_funds(), before, "router fault changed funds or allowances");
+        assertEq(router.swapCount(), swapsBefore, "router fault changed swap count");
+        if (terminal) {
+            _execute(workflow, run, runId, failed);
+            assertEq(_funds(), before, "terminal swap failure allowed redelivery to spend");
+            assertEq(router.swapCount(), swapsBefore, "terminal swap failure reached the router");
+        }
     }
 
     function interruptAndRetry(uint96 seed, bool budgetBlocked) external {

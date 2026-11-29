@@ -170,6 +170,8 @@ A Foundry integration test dispatches two eligible payments before either callba
 
 This case uses controlled delivery in Foundry. A separate test covers retry after the weekly reset. [Integration tests](contracts/test/integration/WorkflowV2.t.sol) · [Weekly budget behavior](docs/runbooks/weekly-budgets.md)
 
+A swap that fails its slippage check records a terminal `FAILED` for that run. An eligible payment or transfer that exceeds its weekly budget records `SKIPPED` and can retry when budget becomes available.
+
 ```sh
 forge test --root contracts --match-test testBudgetRaceRetriesWithNewAttemptAndSettlesOriginOnlyOnce
 ```
