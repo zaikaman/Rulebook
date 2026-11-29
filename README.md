@@ -87,6 +87,8 @@ The workspace explains whether a workflow is watching, waiting on a callback, sh
 
 Owners can pause, resume, or edit a workflow. Archiving prompts the owner to revoke authorization and disable watching if either is still active. Archived workflows keep their run history. Restoring a paused workflow puts it back in the workspace for a separate resume. [Archive and restore](docs/workflows.md#archive-and-restore-workflows)
 
+See what happens when credit runs out, prices go stale, a workflow expires, an RPC goes down, or a callback reverts. [Workflow failures and limits](docs/runbooks/workflow-failures.md)
+
 ### Inactivity payout and check-in
 
 Set a fixed recipient and amount for an inactivity payout. Reactive watches for qualifying owner activity on supported chains. A pending payout has a 24-hour grace period and a final ten-minute confirmation window. The owner can use **Check in** on the Vault to clear it directly. [Inactivity behavior](docs/workflows.md)

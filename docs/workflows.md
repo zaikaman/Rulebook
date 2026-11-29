@@ -39,6 +39,8 @@ Workflow review and the workspace flag low reserves and outstanding network fees
 
 Each workflow card and its detail page show one health status: **Watching for the next trigger**, **Waiting for a payment**, **Callback pending**, **Inactivity payout in grace period**, **Blocked by low execution credit**, **Blocked by low watching credit**, **Vault short of funds**, **Budget reached**, **Last run failed**, **Last run unconfirmed**, **Paused**, **Ready to activate**, or **Completed**. A grace-period status means the Vault already recorded the run and is holding its inactivity payout during the grace or final confirmation window; checking in cancels that payout, and the hold is not reported as a missing callback. Health reads the live Lasna subscription, Vault authorization, credit reserves, weekly budget, and the newest indexed run. The last successful run links to its public proof. A blocked state links to the matching fix: the credit deposit, the weekly budget editor, Account & Vault, or the workflow editor. Run history and status use the same reserve thresholds as Telegram funding and action alerts, so the app and a Telegram warning agree.
 
+For recovery steps and the limits of the runway estimate, see [Workflow failures and limits](runbooks/workflow-failures.md).
+
 ## Archive and restore workflows
 
 Open a workflow and choose **Archive workflow**. If it is watching or still authorized, Rulebook first asks you to revoke spending on the Vault and disable watching on Lasna. Then sign a message to record the archive. If the pause is interrupted, choose **Finish archiving** from the workflow detail page. The archive is recorded after the pause transactions reach the confirmations required by the indexer.
