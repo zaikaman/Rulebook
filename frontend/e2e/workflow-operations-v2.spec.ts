@@ -46,6 +46,7 @@ test('warns about low credits and opens the right funding action and workflow Ac
   const credit = page.getByRole('region', { name: 'Workflow fee credit' });
   await expect(credit.getByText('Watching credit · Low', { exact: true })).toBeVisible();
   await expect(credit.getByText('Execution credit · Low', { exact: true })).toBeVisible();
+  await expect(credit.getByText('Credit depleted').first()).toBeVisible();
   await page.getByRole('button', { name: 'Activate workflow' }).click();
   const switchNetwork = page.getByRole('dialog', { name: 'Switch to Unichain Sepolia' });
   await expect(
@@ -80,6 +81,9 @@ test('warns about low credits and opens the right funding action and workflow Ac
   await credit.getByRole('link', { name: 'Add execution credit' }).click();
   await expect(page.getByLabel('Funding action')).toContainText('Deposit ETH for execution credit');
   await expect(page.getByLabel('Amount (ETH)')).toBeFocused();
+  await page.getByLabel('Amount (ETH)').fill('0.01');
+  await expect(page.getByText('Estimated time left after deposit')).toBeVisible();
+  await expect(page.getByText(/at 24 runs\/day/)).toBeVisible();
 
   await page.goBack();
   await page.getByRole('button', { name: 'Archive workflow', exact: true }).click();

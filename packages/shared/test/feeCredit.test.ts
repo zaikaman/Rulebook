@@ -16,6 +16,7 @@ import {
   estimatedGasPerRun,
   estimatedGasPerRunLabel,
   feeCreditWarningThreshold,
+  formatCreditRunway,
   formatRunwayRuns,
 } from '../src/index.js';
 
@@ -120,5 +121,27 @@ describe('feeCredit', () => {
     expect(capped!.runs).toBe(MAX_DISPLAYED_RUNWAY_RUNS);
     expect(formatRunwayRuns(capped!)).toBe('1,000+ runs covered');
     expect(formatRunwayRuns(capped!, { suffix: 'none' })).toBe('1,000+ runs');
+  });
+
+  it('converts covered runs to time at the workflow schedule interval', () => {
+    const estimate = estimateCreditRunway({
+      reserveWei: 25n,
+      debtWei: 3n,
+      estimatedCostPerRunWei: 1n,
+    })!;
+    expect(formatCreditRunway(estimate, 43_200)).toBe('≈ 11 days at 2 runs/day');
+    expect(formatCreditRunway(estimate, 3_600)).toBe('≈ 22 hours at 24 runs/day');
+    expect(formatCreditRunway(estimate, 86_400)).toBe('≈ 22 days at 1 run/day');
+    expect(formatCreditRunway(estimate, 604_800)).toBe('≈ 154 days with one run every 7 days');
+    expect(formatCreditRunway(estimate)).toBe('~22 runs covered');
+    expect(formatCreditRunway(estimate, 0)).toBe('~22 runs covered');
+  });
+
+  it('keeps depleted, insufficient, and capped reserves distinct on a schedule', () => {
+    const runway = (reserveWei: bigint) =>
+      estimateCreditRunway({ reserveWei, estimatedCostPerRunWei: 10n })!;
+    expect(formatCreditRunway(runway(0n), 3_600)).toBe('Credit depleted');
+    expect(formatCreditRunway(runway(9n), 3_600)).toBe('Credit too low for the next run');
+    expect(formatCreditRunway(runway(10_010n), 3_600)).toBe('At least 41.6 days at 24 runs/day');
   });
 });

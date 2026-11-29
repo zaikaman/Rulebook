@@ -94,3 +94,46 @@ export function formatRunwayRuns(
   if (estimate.runs === 1) return `~1 run${tail}`;
   return `~${estimate.runs.toLocaleString('en-US')} runs${tail}`;
 }
+
+const secondsPerMinute = 60;
+const secondsPerHour = 60 * secondsPerMinute;
+const secondsPerDay = 24 * secondsPerHour;
+const amountFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+function formatDuration(seconds: number, lowerBound = false): string {
+  const [scale, unit] =
+    seconds >= secondsPerDay
+      ? [secondsPerDay, 'day']
+      : seconds >= secondsPerHour
+        ? [secondsPerHour, 'hour']
+        : seconds >= secondsPerMinute
+          ? [secondsPerMinute, 'minute']
+          : [1, 'second'];
+  const amount = seconds / scale;
+  const rounded = (lowerBound ? Math.floor(amount * 10) : Math.round(amount * 10)) / 10;
+  return `${amountFormat.format(rounded)} ${unit}${rounded === 1 ? '' : 's'}`;
+}
+
+/** Estimates how long the covered runs last at a fixed cadence, with run coverage as the fallback. */
+export function formatCreditRunway(
+  estimate: CreditRunwayEstimate,
+  scheduleIntervalSeconds?: number,
+): string {
+  if (
+    scheduleIntervalSeconds === undefined ||
+    !Number.isSafeInteger(scheduleIntervalSeconds) ||
+    scheduleIntervalSeconds <= 0
+  ) {
+    return formatRunwayRuns(estimate);
+  }
+  if (estimate.depleted) return 'Credit depleted';
+  if (estimate.underOneRun) return 'Credit too low for the next run';
+
+  const runsPerDay = secondsPerDay / scheduleIntervalSeconds;
+  const cadence =
+    runsPerDay < 1
+      ? `with one run every ${formatDuration(scheduleIntervalSeconds)}`
+      : `at ${amountFormat.format(runsPerDay)} ${runsPerDay === 1 ? 'run' : 'runs'}/day`;
+  const duration = formatDuration(estimate.runs * scheduleIntervalSeconds, estimate.capped);
+  return `${estimate.capped ? 'At least' : '≈'} ${duration} ${cadence}`;
+}

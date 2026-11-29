@@ -2480,6 +2480,9 @@ function Editor({
                           owner={wallet.owner}
                           review
                           chain={draft.chain as SettlementChain}
+                          scheduleIntervalSeconds={
+                            program.trigger === T.schedule ? program.interval : undefined
+                          }
                         />
                       )}
                     {workflowActivationEnabled &&

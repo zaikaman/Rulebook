@@ -21,9 +21,9 @@ export interface RunwayReadoutProps {
   readonly className?: string;
 }
 
-/** Translates live gas and credit reserves into a scannable run-count estimate. */
+/** Displays estimated credit coverage in time or runs. */
 export function RunwayReadout({
-  label = 'Estimated runway',
+  label = 'Estimated run coverage',
   value,
   detail,
   badge,

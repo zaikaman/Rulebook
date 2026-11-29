@@ -5,7 +5,7 @@ import {
   estimatedGasPerRunLabel,
   executionCreditAbi,
   feeCreditWarningThreshold,
-  formatRunwayRuns,
+  formatCreditRunway,
   fundsChainIdSchema,
   getChain,
   isFundsChain,
@@ -21,6 +21,7 @@ import {
   workflowAgentV2Abi,
   workflowVaultV2Abi,
   workflowV2Action,
+  workflowV2Trigger,
   type NetworkMode,
 } from '@rulebook/shared';
 import {
@@ -732,7 +733,14 @@ export function WorkflowDetailV2() {
       <WorkflowHealthPanel item={item} owner={viewOwner} readOnly={isDemoMode || archived} />
       <WorkflowWeeklyBudget item={item} wallet={wallet} readOnly={isDemoMode || archived} />
       {!item.closed && !archived && (
-        <WorkflowCreditNotice owner={viewOwner} chain={item.chain} readOnly={isDemoMode} />
+        <WorkflowCreditNotice
+          owner={viewOwner}
+          chain={item.chain}
+          readOnly={isDemoMode}
+          scheduleIntervalSeconds={
+            program.trigger === workflowV2Trigger.schedule ? program.interval : undefined
+          }
+        />
       )}
       <div className="rb-canvas-panel">
         <WorkflowCanvas draft={diagramV2(toDraft(program, item.title)).canvas} />
@@ -1787,6 +1795,10 @@ export function WorkflowAccountV2({
   } = useNetworkMode();
   const [params] = useSearchParams();
   const parsedParamChain = fundsChainIdSchema.safeParse(Number(params.get('chain')));
+  const scheduleInterval = Number(params.get('scheduleInterval'));
+  const scheduleIntervalSeconds =
+    Number.isSafeInteger(scheduleInterval) && scheduleInterval > 0 ? scheduleInterval : undefined;
+  const runwayGasContext = scheduleIntervalSeconds === undefined ? ' at live gas' : ' · live gas';
   const requestedChain =
     initialChain ?? (parsedParamChain.success ? parsedParamChain.data : undefined);
   const chains = configuredFundsChains(mode);
@@ -2219,7 +2231,12 @@ export function WorkflowAccountV2({
         })()}
       {funds && funds.vault !== zeroAddress && (
         <>
-          <WorkflowCreditNotice owner={viewOwner} chain={chain} readOnly={isDemoMode} />
+          <WorkflowCreditNotice
+            owner={viewOwner}
+            chain={chain}
+            readOnly={isDemoMode}
+            scheduleIntervalSeconds={scheduleIntervalSeconds}
+          />
           <div className="rb-balance-grid">
             <div className="rb-balance" data-role="funds">
               <p className="rb-balance-head">
@@ -2254,7 +2271,7 @@ export function WorkflowAccountV2({
               </p>
               <p className="rb-balance-foot">
                 {executionRunway
-                  ? `${formatRunwayRuns(executionRunway)} at live gas · ${v2Network(chain).name}`
+                  ? `${formatCreditRunway(executionRunway, scheduleIntervalSeconds)}${runwayGasContext} · ${v2Network(chain).name}`
                   : `Pays callback gas on ${v2Network(chain).name}`}
               </p>
             </div>
@@ -2415,8 +2432,12 @@ export function WorkflowAccountV2({
                     {depositTotalRunway && (
                       <RunwayReadout
                         size="compact"
-                        label="Runway after deposit"
-                        value={formatRunwayRuns(depositTotalRunway)}
+                        label={
+                          scheduleIntervalSeconds === undefined
+                            ? 'Run coverage after deposit'
+                            : 'Estimated time left after deposit'
+                        }
+                        value={formatCreditRunway(depositTotalRunway, scheduleIntervalSeconds)}
                         detail={
                           depositDebt !== null && depositDebt > 0n
                             ? `Deposits pay ${exactUnits(depositDebt, 18)} ${action.unit} in outstanding fees first.`
@@ -2466,8 +2487,12 @@ export function WorkflowAccountV2({
                   {watchingRunway && (
                     <RunwayReadout
                       size="compact"
-                      label="Watching runway"
-                      value={`${formatRunwayRuns(watchingRunway)} at live gas`}
+                      label={
+                        scheduleIntervalSeconds === undefined
+                          ? 'Watching run coverage'
+                          : 'Estimated watching time left'
+                      }
+                      value={`${formatCreditRunway(watchingRunway, scheduleIntervalSeconds)}${runwayGasContext}`}
                       detail={
                         watchDebt !== null && watchDebt > 0n
                           ? `Net of ${exactUnits(watchDebt, 18)} ${nativeSymbol} owed · ${estimatedGasPerRunLabel('watching')} on ${automationName}`

@@ -3,7 +3,7 @@ import {
   estimateCreditRunway,
   executionCreditAbi,
   feeCreditWarningThreshold,
-  formatRunwayRuns,
+  formatCreditRunway,
   getChain,
   isAutomationChain,
   isFundsChain,
@@ -27,6 +27,7 @@ import { formatEther, zeroAddress, type Address } from 'viem';
 
 import { useNetworkMode, withNetworkQuery } from '@/lib/networkMode';
 import { appRoutes } from '@/lib/routes';
+import { RunwayReadout } from '@/ui';
 import {
   configuredFundsChains,
   readAgent,
@@ -178,33 +179,40 @@ export function WorkflowCreditNotice({
   review = false,
   chain,
   readOnly = false,
+  scheduleIntervalSeconds,
 }: {
   owner?: Address;
   review?: boolean;
   chain?: FundsChainId;
   readOnly?: boolean;
+  scheduleIntervalSeconds?: number;
 }) {
   const { mode, automationName } = useNetworkMode();
+  const scheduled = scheduleIntervalSeconds !== undefined;
   const credits = useWorkflowCredits(owner, chain);
   const { lanes, enabled, checking, unavailable, needsSetup, relevantIndices } = credits;
-  const attention = enabled
+  const displayedBalances = enabled
     ? relevantIndices.flatMap((index) => {
         const credit = lanes[index]!;
         const result = credits.queries[index];
         const balance = result?.data;
         const minimum = feeCreditWarningThreshold(credit.chain);
-        if (!result || !balance || (balance.debt === 0n && balance.reserve >= minimum)) return [];
-        return [{ credit, ...balance, minimum, stale: result.isError }];
+        if (!result || !balance) return [];
+        const needsAttention = balance.debt > 0n || balance.reserve < minimum;
+        if (!needsAttention && !scheduled) return [];
+        return [{ credit, ...balance, minimum, needsAttention, stale: result.isError }];
       })
     : [];
-  const attentionGasPrices = useChainGasPrices(
-    attention.map(({ credit }) => credit.chain),
+  const gasPrices = useChainGasPrices(
+    displayedBalances.map(({ credit }) => credit.chain),
     mode,
   );
   if (!enabled) return null;
-  if (!attention.length && !unavailable && !(review && (needsSetup || checking))) return null;
+  if (!displayedBalances.length && !unavailable && !(review && (needsSetup || checking)))
+    return null;
 
-  const status = attention.length
+  const needsAttention = displayedBalances.some((balance) => balance.needsAttention);
+  const status = needsAttention
     ? { label: 'Action needed', tone: 'paused' as const }
     : unavailable
       ? { label: 'Check failed', tone: 'danger' as const }
@@ -233,7 +241,7 @@ export function WorkflowCreditNotice({
             )}
           </div>
           <p className="rb-panel-copy">
-            {attention.length
+            {needsAttention
               ? 'Low reserves or outstanding fees can delay a run even while the workflow is active.'
               : `Credit pays for trigger monitoring on ${automationName} and settlement on ${configuredFundsChains(
                   mode,
@@ -265,13 +273,15 @@ export function WorkflowCreditNotice({
           </p>
         )}
 
-        {attention.length > 0 && (
+        {displayedBalances.length > 0 && (
           <ul className="rb-fee-lanes">
-            {attention.map(({ credit, reserve, debt, minimum, stale }, attentionIndex) => {
+            {displayedBalances.map((balance, index) => {
+              const { credit, reserve, debt, minimum, needsAttention, stale } = balance;
               const coverage = reserveCoverage(reserve, minimum);
               const chain = getChain(credit.chain);
               const icon = creditIcons[credit.kind];
-              const runCost = attentionGasPrices[attentionIndex]?.data?.runCostWei;
+              const gasPrice = gasPrices[index];
+              const runCost = gasPrice?.data?.runCostWei;
               const runway = runCost
                 ? estimateCreditRunway({
                     reserveWei: reserve,
@@ -279,12 +289,17 @@ export function WorkflowCreditNotice({
                     estimatedCostPerRunWei: runCost,
                   })
                 : null;
+              const fundingParams = new URLSearchParams({ credit: credit.kind });
+              if (isFundsChain(credit.chain)) fundingParams.set('chain', String(credit.chain));
+              if (scheduled) fundingParams.set('scheduleInterval', String(scheduleIntervalSeconds));
               return (
                 <li
                   className="rb-fee-lane"
                   key={`${credit.kind}-${credit.chain}`}
                   data-chain-role={chain.role}
-                  data-state={stale ? 'stale' : debt > 0n ? 'due' : 'low'}
+                  data-state={
+                    stale ? 'stale' : debt > 0n ? 'due' : needsAttention ? 'low' : undefined
+                  }
                 >
                   <div className="rb-fee-lane-head">
                     <span className="rb-fee-lane-icon" aria-hidden="true">
@@ -293,10 +308,12 @@ export function WorkflowCreditNotice({
                     <div className="rb-fee-lane-identity">
                       <p className="rb-fee-lane-title">
                         {credit.title}
-                        <span data-tone={debt > 0n ? 'danger' : 'paused'}>
-                          {' · '}
-                          {debt > 0n ? 'Fees due' : 'Low'}
-                        </span>
+                        {needsAttention && (
+                          <span data-tone={debt > 0n ? 'danger' : 'paused'}>
+                            {' · '}
+                            {debt > 0n ? 'Fees due' : 'Low'}
+                          </span>
+                        )}
                       </p>
                       <p className="rb-fee-lane-network">
                         {chain.name}
@@ -306,10 +323,7 @@ export function WorkflowCreditNotice({
                     </div>
                     <Link
                       className="app-button rb-fee-action"
-                      to={withNetworkQuery(
-                        `${appRoutes.account}?credit=${credit.kind}${isFundsChain(credit.chain) ? `&chain=${credit.chain}` : ''}`,
-                        mode,
-                      )}
+                      to={withNetworkQuery(`${appRoutes.account}?${fundingParams}`, mode)}
                     >
                       {readOnly ? 'Inspect in Account' : `Add ${credit.title.toLowerCase()}`}
                     </Link>
@@ -339,13 +353,27 @@ export function WorkflowCreditNotice({
                         <span>{credit.unit}</span>
                       </dd>
                     </div>
-                    {runway && (
+                    {runway && !scheduled && (
                       <div>
-                        <dt>Estimated runway</dt>
-                        <dd>{formatRunwayRuns(runway)}</dd>
+                        <dt>Estimated run coverage</dt>
+                        <dd>{formatCreditRunway(runway)}</dd>
                       </div>
                     )}
                   </dl>
+
+                  {scheduled && (
+                    <RunwayReadout
+                      size="compact"
+                      label="Estimated time left"
+                      value={
+                        runway
+                          ? formatCreditRunway(runway, scheduleIntervalSeconds)
+                          : gasPrice?.isPending
+                            ? 'Estimating…'
+                            : 'Estimate unavailable'
+                      }
+                    />
+                  )}
 
                   <div className="rb-fee-coverage">
                     <div className="rb-fee-coverage-head">
@@ -362,10 +390,12 @@ export function WorkflowCreditNotice({
           </ul>
         )}
 
-        {attention.length > 0 && (
+        {displayedBalances.length > 0 && (
           <p className="rb-fee-foot">
             <HugeiconsIcon icon={InformationCircleIcon} size={13} aria-hidden="true" />
             Credit is shared by workflows owned by the same wallet.
+            {scheduled &&
+              ' Estimates use gas prices and assume each scheduled run uses this credit.'}
           </p>
         )}
 

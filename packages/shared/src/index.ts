@@ -37,6 +37,7 @@ export {
   estimatedGasPerRun,
   estimatedGasPerRunLabel,
   feeCreditWarningThreshold,
+  formatCreditRunway,
   formatRunwayRuns,
   type CreditRunwayEstimate,
   type FeeCreditKind,

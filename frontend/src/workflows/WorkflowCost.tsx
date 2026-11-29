@@ -92,9 +92,9 @@ export function WorkflowCost() {
                 {workflowCredits.length > 2 ? 'Fee credits by network' : 'Two balances, two jobs'}
               </h2>
               <p className="rb-panel-copy">
-                Credit is shared by workflows owned by the same wallet. Runway estimates translate
-                reserves and live gas into approximate runs; actual charges depend on the workflow
-                and network.
+                Credit is shared by workflows owned by the same wallet. These estimates show how
+                many runs your credit can cover at current gas prices. Open a scheduled workflow to
+                see how long its credit could last.
               </p>
             </div>
           </div>

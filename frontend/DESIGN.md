@@ -232,7 +232,7 @@ Use `CardGrid` with `LinkCard` for items that open a detail page. Use the compac
 ### `src/ui` Primitives Added for Costs & Funding
 
 - `ExternalLink` (`src/ui/ExternalLink.tsx`, `.rb-external-link`): Opens outbound resources (`target="_blank" rel="noreferrer"`) with an outbound arrow icon and screen-reader new-tab notice. Supports `'link'` (default inline accent link) and `'button'` variants.
-- `RunwayReadout` (`src/ui/RunwayReadout.tsx`, `.rb-runway`): Translates credit reserve + live gas price into a scannable `~N runs covered` estimate with optional status `Badge` and gas-assumption note. `size="featured"` renders a bordered tonal inset block; `size="compact"` renders an unboxed inline summary for onboarding rows and funding forms. Supports `default`, `active`, `paused`, `danger`, and `muted` tones—never apply `active` to depleted, unfunded, or fees-due states.
+- `RunwayReadout` (`src/ui/RunwayReadout.tsx`, `.rb-runway`): Shows estimated time left with the workflow's cadence when available and estimated run coverage otherwise. Use the optional status `Badge` and detail for gas assumptions. `size="featured"` renders a bordered tonal inset block. `size="compact"` renders an unboxed inline summary for workflow credit, onboarding rows, and funding forms. Reserve the `active` tone for funded states without outstanding fees.
 
 Use `LatencyBar` for labeled cross-chain timing. Use `RunProofPanel` and `RunProofList`
 for wallet-free proof links with network, status, and timing metadata.
