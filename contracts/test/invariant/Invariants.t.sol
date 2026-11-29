@@ -79,7 +79,12 @@ contract WorkflowV2Invariants is Test {
 
         handler = new WorkflowHandler(usdc, weth, vaults, agents);
         handler.deposit(0, 4e6);
-        handler.createAndArm(0, 0, 6e6, 2_500);
+        handler.createAndArm(0, 0, 6e6, 2_500, false);
+        handler.deposit(1, 4e6);
+        handler.createAndArm(1, 0, 2e6, 0, true);
+        // Exercise the scheduled send at the threshold and the empty branch below it.
+        handler.run(1, 0, true);
+        handler.run(1, 0, false);
         targetContract(address(handler));
     }
 

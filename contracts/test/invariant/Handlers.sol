@@ -2,6 +2,7 @@
 pragma solidity 0.8.29;
 
 import {Test, Vm} from "forge-std/Test.sol";
+import {ChainConfig} from "../../src/chain/ChainConfig.sol";
 import {WorkflowAgentV2} from "../../src/workflow/v2/WorkflowAgentV2.sol";
 import {WorkflowProgramV2 as P} from "../../src/workflow/v2/WorkflowProgramV2.sol";
 import {WorkflowVaultV2} from "../../src/workflow/v2/WorkflowVaultV2.sol";
@@ -12,7 +13,7 @@ uint96 constant WEEKLY_LIMIT = 16e6;
 contract WorkflowHandler is Test {
     uint256 private constant ACTOR_COUNT = 3;
     uint96 private constant MAX_TRANSFER = 12e6;
-    string private constant TITLE = "Invariant payment";
+    string private constant TITLE = "Invariant workflow";
     bytes32 private constant TRANSFER = keccak256("Transfer(address,address,uint256)");
 
     enum Phase {
@@ -28,6 +29,7 @@ contract WorkflowHandler is Test {
         bytes32 workflow;
         uint64 epoch;
         Phase phase;
+        bool scheduled;
         address recipient;
         uint96 cap;
         uint96 share;
@@ -90,16 +92,32 @@ contract WorkflowHandler is Test {
         wallet.claim -= amount;
     }
 
-    function createAndArm(uint256 actor, uint256 recipient, uint96 cap, uint96 share) external {
+    function createAndArm(
+        uint256 actor,
+        uint256 recipient,
+        uint96 cap,
+        uint96 share,
+        bool scheduled
+    ) external {
         uint256 index = actor % ACTOR_COUNT;
         Wallet storage wallet = wallets[index];
-        if (wallet.phase == Phase.Idle) _changeProgram(wallet, index, recipient, cap, share);
+        if (wallet.phase == Phase.Idle) {
+            _changeProgram(wallet, index, recipient, cap, share, scheduled);
+        }
     }
 
-    function changeProgram(uint256 actor, uint256 recipient, uint96 cap, uint96 share) external {
+    function changeProgram(
+        uint256 actor,
+        uint256 recipient,
+        uint96 cap,
+        uint96 share,
+        bool scheduled
+    ) external {
         uint256 index = actor % ACTOR_COUNT;
         Wallet storage wallet = wallets[index];
-        if (wallet.phase == Phase.Armed) _changeProgram(wallet, index, recipient, cap, share);
+        if (wallet.phase == Phase.Armed) {
+            _changeProgram(wallet, index, recipient, cap, share, scheduled);
+        }
     }
 
     // The vault has no owner pause entrypoint. Revoke blocks pending settlements while the
@@ -132,13 +150,16 @@ contract WorkflowHandler is Test {
         if (wallet.epoch == 0) return;
         P.Run memory callback;
         callback.epoch = wallet.epoch;
-        callback.programHash = keccak256(_program(wallet.recipient, wallet.cap, wallet.share));
-        callback.originChain = P.UNICHAIN_SEPOLIA;
+        callback.programHash =
+            keccak256(_program(wallet.recipient, wallet.cap, wallet.share, wallet.scheduled));
+        callback.originChain = wallet.scheduled ? uint32(ChainConfig.LASNA) : P.UNICHAIN_SEPOLIA;
         callback.originTransaction = bytes32(++nextOrigin);
         callback.originBlock = uint64(block.number + 1);
         callback.expiresAt = uint64(block.timestamp + 10 minutes);
-        callback.observed = bound(payment, 1, 2 * MAX_TRANSFER);
-        callback.actor = wallet.recipient;
+        if (!wallet.scheduled) {
+            callback.observed = bound(payment, 1, 2 * MAX_TRANSFER);
+            callback.actor = wallet.recipient;
+        }
         bytes32 runId = keccak256(
             abi.encode(
                 address(wallet.agent),
@@ -157,7 +178,7 @@ contract WorkflowHandler is Test {
         Wallet storage wallet = wallets[index];
         address outsider = wallets[_otherActor(index, caller)].owner;
         bytes32 before = _authorization(wallet);
-        bytes memory encoded = _program(outsider, MAX_TRANSFER, 1_000);
+        bytes memory encoded = _program(outsider, MAX_TRANSFER, 1_000, !wallet.scheduled);
 
         vm.prank(outsider);
         (bool authorized,) = address(wallet.vault)
@@ -211,9 +232,16 @@ contract WorkflowHandler is Test {
                     || recipientBefore != recipientAfter
                     || ownerBefore != usdc.balanceOf(wallet.owner))
         ) skippedMovedFunds = true;
-        if (sent > wallet.cap || sent > callback.observed) exceededCap = true;
+        if (sent > wallet.cap || (!wallet.scheduled && sent > callback.observed)) {
+            exceededCap = true;
+        }
 
-        uint256 planned = 2 * (callback.observed * wallet.share / P.BPS);
+        uint256 planned;
+        if (wallet.scheduled) {
+            if (vaultBefore >= 2 * uint256(wallet.cap)) planned = wallet.cap;
+        } else {
+            planned = 2 * (callback.observed * wallet.share / P.BPS);
+        }
         if (!replay) _checkOutcome(wallet, vaultBefore, planned, outcome);
         uint256 expected = outcome == vault.CONFIRMED() && !replay ? planned : 0;
         if (
@@ -269,16 +297,19 @@ contract WorkflowHandler is Test {
         uint256 index,
         uint256 recipient,
         uint96 cap,
-        uint96 share
+        uint96 share,
+        bool scheduled
     ) private {
         wallet.recipient = wallets[_otherActor(index, recipient)].owner;
         wallet.cap = uint96(bound(cap, 1e6, MAX_TRANSFER));
         wallet.share = uint96(bound(share, 1_000, P.BPS / 2));
+        wallet.scheduled = scheduled;
         _arm(wallet);
     }
 
     function _arm(Wallet storage wallet) private {
-        bytes memory encoded = _program(wallet.recipient, wallet.cap, wallet.share);
+        bytes memory encoded =
+            _program(wallet.recipient, wallet.cap, wallet.share, wallet.scheduled);
         uint64 epoch = ++wallet.epoch;
         vm.startPrank(wallet.owner);
         if (epoch == 1) {
@@ -302,7 +333,7 @@ contract WorkflowHandler is Test {
         );
     }
 
-    function _program(address recipient, uint96 cap, uint96 share)
+    function _program(address recipient, uint96 cap, uint96 share, bool scheduled)
         private
         pure
         returns (bytes memory)
@@ -311,12 +342,25 @@ contract WorkflowHandler is Test {
         program.version = 2;
         program.chain = P.UNICHAIN_SEPOLIA;
         program.originChain = P.UNICHAIN_SEPOLIA;
-        program.trigger = P.PAYMENT;
         program.usdcCap = cap;
-        program.nodes = new P.Node[](1);
-        program.nodes[0].actions = new P.Action[](2);
-        program.nodes[0].actions[0] = P.Action(P.SEND, P.PERCENT, share, recipient);
-        program.nodes[0].actions[1] = P.Action(P.SEND, P.PERCENT, share, recipient);
+        if (scheduled) {
+            program.trigger = P.SCHEDULE;
+            program.interval = 1 hours;
+            program.nodes = new P.Node[](3);
+            // Leave at least one payout's worth in the vault after a scheduled send.
+            program.nodes[0].check = P.USDC_BELOW;
+            program.nodes[0].value = 2 * uint128(cap);
+            program.nodes[0].yes = 1;
+            program.nodes[0].no = 2;
+            program.nodes[2].actions = new P.Action[](1);
+            program.nodes[2].actions[0] = P.Action(P.SEND, P.FIXED, cap, recipient);
+        } else {
+            program.trigger = P.PAYMENT;
+            program.nodes = new P.Node[](1);
+            program.nodes[0].actions = new P.Action[](2);
+            program.nodes[0].actions[0] = P.Action(P.SEND, P.PERCENT, share, recipient);
+            program.nodes[0].actions[1] = P.Action(P.SEND, P.PERCENT, share, recipient);
+        }
         return abi.encode(program);
     }
 

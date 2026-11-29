@@ -77,6 +77,7 @@ export default defineConfig({
           base: { factory: WORKFLOW_V2_BASE_VAULT_FACTORY_ADDRESS, startBlock: 1 },
         }),
         VITE_WORKFLOW_V2_ACTIVATION: 'true',
+        VITE_WORKFLOW_V2_MAINNET_DEPLOYMENT: 'null',
       },
     },
   ],

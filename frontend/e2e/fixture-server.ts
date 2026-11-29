@@ -302,19 +302,21 @@ async function main(): Promise<void> {
   );
   const anvilPath =
     process.env.ANVIL_PATH?.trim() || (existsSync(defaultAnvil) ? defaultAnvil : 'anvil');
+  // Accounts 10 and 11 isolate the workflow operations test and its retry.
+  const anvilOptions = ['--accounts', '12', '--silent'];
   const anvil: ChildProcess = spawn(
     anvilPath,
-    ['--chain-id', '1301', '--port', String(ANVIL_RPC_PORT), '--silent'],
+    ['--chain-id', '1301', '--port', String(ANVIL_RPC_PORT), ...anvilOptions],
     { stdio: 'inherit' },
   );
   const baseAnvil: ChildProcess = spawn(
     anvilPath,
-    ['--chain-id', '84532', '--port', String(ANVIL_BASE_RPC_PORT), '--silent'],
+    ['--chain-id', '84532', '--port', String(ANVIL_BASE_RPC_PORT), ...anvilOptions],
     { stdio: 'inherit' },
   );
   const lasnaAnvil: ChildProcess = spawn(
     anvilPath,
-    ['--chain-id', String(LASNA_CHAIN_ID), '--port', String(ANVIL_LASNA_RPC_PORT), '--silent'],
+    ['--chain-id', String(LASNA_CHAIN_ID), '--port', String(ANVIL_LASNA_RPC_PORT), ...anvilOptions],
     { stdio: 'inherit' },
   );
   const serverRef: { current?: ReturnType<typeof buildServer>['app'] } = {};

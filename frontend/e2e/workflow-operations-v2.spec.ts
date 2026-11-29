@@ -4,6 +4,7 @@ import {
   UNICHAIN_SEPOLIA_CHAIN_ID,
   type WorkflowV2RunProof,
 } from '@rulebook/shared';
+import { createWalletClient, http } from 'viem';
 
 import {
   ANVIL_LASNA_RPC_URL,
@@ -13,12 +14,15 @@ import {
 } from './fixtureConfig';
 import { approveSignature, fundFixtureWorkflowVault, installWallet } from './wallet';
 
-const owner = '0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc';
 const title = 'Recurring transfer';
 
 test('warns about low credits and opens the right funding action and workflow Activity', async ({
   page,
-}) => {
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const accounts = await createWalletClient({ transport: http(ANVIL_RPC_URL) }).getAddresses();
+  const owner = accounts[10 + testInfo.retry];
+  if (!owner) throw new Error('The workflow operations test requires an unused Anvil account.');
   await installWallet(page, owner);
   await page.goto(FIXTURE_FRONTEND_URL + '/create');
   await page.getByRole('button', { name: 'Connect wallet to start' }).click();
