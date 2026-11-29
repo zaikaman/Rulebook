@@ -2,46 +2,46 @@
 
 # Rulebook
 
-**Turn incoming payments into automatic savings, using rules you approve and can stop.**
+**Save from irregular income every time you get paid.**
 
-Build a rule on a visual canvas, set its recipient and spending limits, and authorize it with your wallet. Reactive Omni watches for matching events and triggers your Vault to carry out the approved action while the app is closed.
+Build personal, wallet-authorized automations on a visual canvas without writing Solidity. Set the rule, recipient, and spending limits, then approve them with your wallet. Reactive Omni watches for payments and triggers your Vault to carry out the rule after you close the app.
 
 **Reactive Omni Buildathon · Set It and Forget It · November 5–December 5, 2026**
 
-[Open the testnet builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet) · [Watch the 90-second demo](docs/demo/rulebook-buildathon.mp4) · [Inspect a testnet run](https://rulebook-chi.vercel.app/runs/0xfde2a4ef2a2dbebae6417c14112ef7ab6626867c7da52fd50d784e71aac57309?network=testnet) · [Verify the mainnet settlement](#mainnet-proof) · [Deployed contracts](#deployed-contracts)
+[Try the testnet builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet) · [Watch the 90-second demo](docs/demo/rulebook-buildathon.mp4) · [Follow the judge walkthrough](#judge-walkthrough) · [Deployed contracts](#deployed-contracts)
 
 [![CI](https://github.com/zaikaman/Rulebook/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zaikaman/Rulebook/actions/workflows/ci.yml)
 
 </div>
 
-## Review guide
+## Mainnet proof
 
-| Start here                                                                       | What you can check                                                          |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| [Judge walkthrough](#judge-walkthrough) · [Demo transcript](docs/demo/README.md) | Follow the builder, approval review, and recorded testnet callback in text. |
-| [Rulebook features](#rulebook-features)                                          | Explore the builder, simulator, assistants, and Marketplace.                |
-| [On-chain proof](#mainnet-proof)                                                 | Follow a real USDC payment through three explorer receipts.                 |
-| [Reactive Omni integration](#how-reactive-omni-fits)                             | Trace the event subscription and callback into the contract source.         |
-| [Deployed contracts](#deployed-contracts)                                        | Match the network, chain ID, factory, and contract that ran the workflow.   |
-| [Verification](#verification)                                                    | Find the automated checks and the scope of the recorded evidence.           |
+A separate payer sent **1.20 USDC** to a Rulebook Vault on Unichain Mainnet. Reactive Omni picked up the transfer, and the Vault automatically sent **0.20 USDC** to the configured savings recipient.
+
+[Incoming payment on Unichain](https://uniscan.xyz/tx/0x3ef8d3f6b9f857b349e655b2e615a286658b33ec8820ea6a49f2b10ad49ec838) → [Agent dispatch on Reactive Mainnet](https://reactscan.net/tx/0xbedbe8c898b1bf4a824eb39b32e3f390ebbcb0f1b237b025e08464b13dc156c5) → [Vault callback and payout on Unichain](https://uniscan.xyz/tx/0x63737868a22d14643c94953666ad2bf90f3d4b25594f231f9814c57c52a02bc7)
+
+Match the origin transaction and log index to the Agent's `Dispatched` event, then match its run ID to the Vault's confirmed `Outcome`. The USDC `Transfer` in the callback receipt records the payout. Run ID `0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca`. [Deployed Agent](https://reactscan.net/address/0x68F69958dadd623D451aa7F0E3039a212Da3f275) · [Deployed Vault](https://uniscan.xyz/address/0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0) · [Full evidence record](docs/submission-evidence.md#mainnet-income-sweep)
+
+Run `npm run verify:evidence` after `npm ci` to recheck all six release smoke runs through public RPCs without a wallet or API key. [Receipt verifier](#verify-the-mainnet-release-receipts)
 
 ## Judge walkthrough
 
-The builder and public receipts are available without a wallet. Demo account inspection and the two AI demo sessions depend on the hosted testnet demo configuration.
+Use the testnet builder and open the recorded runs without connecting a wallet. [90-second demo](docs/demo/rulebook-buildathon.mp4) · [Demo transcript](docs/demo/README.md)
 
-1. Open **Workflows → Inspect demo account** to see the sample rule’s status, weekly budget, and recent activity. [Testnet workflows](https://rulebook-chi.vercel.app/workflows?network=testnet)
-2. Open **New workflow → Income sweep**. Set the two thresholds and payouts described below, then use the **Test** inspector with **1.20**, **0.60**, and **0.10 USDC**. Compare the highlighted branches and expected payouts. [Testnet builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet)
-3. Open **Review workflow** to see the recipient, network, and spending limits the owner approves. [Approval review screenshot](docs/demo/stills/approval-review.webp)
-4. Return to the demo workflow’s **Activity** or open the public run directly. Use the receipt links to match the observed payment, Agent dispatch, and Vault settlement. [Testnet public proof](https://rulebook-chi.vercel.app/runs/0xfde2a4ef2a2dbebae6417c14112ef7ab6626867c7da52fd50d784e71aac57309?network=testnet) · [Public proof screenshot](docs/demo/stills/public-run-proof.webp)
-5. To create and activate your own rule, connect a wallet and follow the instructions for testnet funding and authorization. [Run your first income sweep](docs/workflows.md#run-your-first-income-sweep)
+1. Choose **New workflow → Income sweep** on **Unichain Sepolia**. Set the minimum payment to **1 USDC** and the payout to **0.20 USDC**. Set the smaller payment threshold to **0.25 USDC** and its payout to **0.05 USDC**. Enter a recipient address you control and choose **Open in builder**. [Testnet builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet)
+2. Open **Test** in the builder inspector. Try **1.20 USDC** to see the **0.20 USDC** payout, **0.60 USDC** to see the **0.05 USDC** payout, and **0.10 USDC** to see the skip. Watch the canvas highlight the path for each payment. [Simulator](#test-this-workflow)
+3. Set a **1 USDC** weekly budget in **Workflow settings**. Open **Review workflow** and check the recipient, settlement network, **0.20 USDC** per-run cap, and weekly budget. [Approval review screenshot](docs/demo/stills/approval-review.webp)
+4. Compare the previews with two recorded testnet payouts. Each public run links the incoming payment, Reactive Lasna dispatch, and Vault outcome. [1.20 USDC run](https://rulebook-chi.vercel.app/runs/0xfde2a4ef2a2dbebae6417c14112ef7ab6626867c7da52fd50d784e71aac57309?network=testnet) · [0.60 USDC run](https://rulebook-chi.vercel.app/runs/0xfa496fb75cc35521f8bdc9baf81a48ec3553d8a2c60202d889fea014d603f0de?network=testnet)
 
-## The idea
-
-Irregular income makes saving easy to postpone. Rulebook lets you define what should happen when a payment arrives: for example, send **0.20 USDC** to savings when a Vault receives at least **1.00 USDC**, send **0.05 USDC** for payments from **0.25 USDC** to below **1.00 USDC**, and skip smaller payments.
-
-The owner reviews and signs the rule, recipient, and spending limits. After activation, the app can be closed. The owner can pause the workflow and withdraw unused Vault principal.
+To run the sweep yourself, connect a wallet and follow the testnet funding and authorization guide. [Run your first income sweep](docs/workflows.md#run-your-first-income-sweep)
 
 <p align="center"><img src="docs/demo/stills/income-sweep-canvas.webp" alt="Rulebook income sweep canvas showing amount-based branches for a Vault payment." width="100%"></p>
+
+## Leave the rule running
+
+- **Stay within a weekly budget.** The Vault checks the remaining budget when the callback settles. If two payments arrive close together and the first uses up the budget, the Agent can retry the skipped payment when budget becomes available. The original payment can settle only once. [Budget race test](#recovery-case-weekly-budget-race)
+- **See when it needs attention.** Workflow health shows when watching or callback credit runs low and links to the relevant top-up. Telegram can send private low-credit notices. [Workflow health](#workflow-health-budgets-and-lifecycle) · [Telegram guide](docs/runbooks/telegram-notifications.md)
+- **Stop on your terms.** Pause revokes Vault authorization before turning off watching. This blocks payouts from callbacks still in flight when the revocation takes effect. You can withdraw unused Vault funds. [Authorization and custody](#authorization-and-custody)
 
 ## Rulebook features
 
@@ -102,22 +102,6 @@ Pair Telegram in **Account & Vault** for private low-credit notices, workflow up
 ### Read-only demo account
 
 When demo mode is configured, choose **Inspect demo account** on the testnet workflow list without connecting a wallet. You can inspect the sample workflow’s health, budget, Vault balances, and run proof. The configured demo also offers separate sessions for drafting with Rulewright and asking Bookkeeper about the demo account. [Open testnet workflows](https://rulebook-chi.vercel.app/workflows?network=testnet) · [Demo browser coverage](frontend/e2e/demo-mode.spec.ts)
-
-## Mainnet proof
-
-A real **1.20 USDC** payment on Unichain Mainnet triggered a **0.20 USDC** Vault payout. The three receipts show the origin payment, Reactive dispatch, and destination settlement.
-
-| Step                                 | Receipt                                                                                                                             |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Origin payment · Unichain Mainnet    | [1.20 USDC sent to the Vault](https://uniscan.xyz/tx/0x3ef8d3f6b9f857b349e655b2e615a286658b33ec8820ea6a49f2b10ad49ec838)            |
-| Reactive dispatch · Reactive Mainnet | [Agent requests the callback](https://reactscan.net/tx/0xbedbe8c898b1bf4a824eb39b32e3f390ebbcb0f1b237b025e08464b13dc156c5)          |
-| Vault settlement · Unichain Mainnet  | [Confirmed outcome and 0.20 USDC payout](https://uniscan.xyz/tx/0x63737868a22d14643c94953666ad2bf90f3d4b25594f231f9814c57c52a02bc7) |
-
-Match the Agent's `Dispatched` event to the origin transaction and log index. Then match its run ID to the Vault's confirmed `Outcome`. The USDC `Transfer` in the settlement receipt records the actual payout.
-
-Run ID: `0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca`. See the workflow ID, program hash, and deployed source in the [mainnet evidence record](docs/submission-evidence.md#mainnet-income-sweep).
-
-Recheck all six release smoke runs with the [mainnet receipt verifier](#verify-the-mainnet-release-receipts).
 
 ## What the evidence covers
 
@@ -182,12 +166,12 @@ forge test --root contracts --match-test testBudgetRaceRetriesWithNewAttemptAndS
 
 ## Buildathon track fit
 
-| Judging criterion | Evidence in Rulebook                                                                                                                                                                                                                                                     |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Execution         | [Mainnet payment and payout receipts](#mainnet-proof), plus recorded testnet callbacks.                                                                                                                                                                                  |
-| Integration       | Reactive dispatch invokes the user-authorized Vault; it is the execution path for each workflow.                                                                                                                                                                         |
-| Usefulness        | Owners can automatically set aside part of irregular income with limits they control.                                                                                                                                                                                    |
-| Craft             | [Captioned demo](docs/demo/rulebook-buildathon.mp4), [public run proof](https://rulebook-chi.vercel.app/runs/0xfde2a4ef2a2dbebae6417c14112ef7ab6626867c7da52fd50d784e71aac57309?network=testnet), and the linked guides make the product and implementation inspectable. |
+| Judging criterion | Evidence in Rulebook                                                                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Execution         | A payment from a separate wallet completes the origin, dispatch, and callback loop on mainnet. [Three transaction receipts](#mainnet-proof)                                                             |
+| Integration       | Reactive watches for payment events and dispatches a callback to the authorized Vault, which chooses the branch and enforces the limits. [Reactive Omni integration](#how-reactive-omni-fits)           |
+| Usefulness        | A wallet owner can save from irregular income with a different payout for larger and smaller payments, a weekly budget, and a pause control. [Try the income sweep](#judge-walkthrough)                 |
+| Craft             | A captioned demo, a repeatable walkthrough, and automated tests cover the path from building a rule to inspecting its outcome. [Demo](docs/demo/rulebook-buildathon.mp4) · [Test suites](#verification) |
 
 [Official track brief and judging criteria](https://blog.reactive.network/reactive-omni-buildathon-thirty-days-to-find-out-what-one-second-buys/#set-it-and-forget-it)
 
@@ -223,16 +207,21 @@ npm run dev
 
 ## Verification
 
-Run `npm run verify` for the full repository gate. To reproduce individual checks from the repository root:
+The standard suites list **644 test cases** as of November 29, 2026 (revision `5e65143`). The snapshot counts discovered cases, including each fuzz test once per test function. Foundry's separate mainnet fork suite is excluded.
 
-| Command                                                                                                        | What it covers                                                                              |
-| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `npm test -w contracts`                                                                                        | Foundry tests for trigger dispatch, Vault authorization, replay protection, and settlement. |
-| `forge test --root contracts --match-contract WorkflowWeeklyBudgetTest`                                        | Weekly limits, budget edits, rollback, and paused watching.                                 |
-| `npm test`                                                                                                     | Shared program encoding, backend indexing and proof reads, and frontend unit behavior.      |
-| `npx playwright test workflow-builder.spec.ts workflow-verification-v2.spec.ts workflow-proof-latency.spec.ts` | Browser checks for building a workflow and inspecting execution evidence.                   |
+| Suite      | Cases | What it checks                                                                                                                                               | Run from the repository root |
+| ---------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| Foundry    |   201 | Trigger dispatch, Vault authorization, replay protection, settlement, and weekly budgets. [Contract tests](contracts/test/)                                  | `npm test -w contracts`      |
+| Vitest     |   361 | 58 shared cases for recipes and program encoding, 155 backend cases for indexing and proof reads, and 148 frontend cases for builder and workspace behavior. | `npm test`                   |
+| Playwright |    82 | Runs Chromium on a local Anvil setup for onboarding, building and simulating a workflow, and inspecting execution proof. [Browser tests](frontend/e2e/)      | `npx playwright test`        |
 
-Local integration tests exercise contract behavior with controlled event delivery. The explorer receipts document live execution on the listed networks. For build inputs, test coverage, and deployment checks, see the [CI workflow](.github/workflows/ci.yml), [automated evidence](docs/submission-evidence.md#verified-automated-evidence), and [deployment guide](deployments/README.md).
+Run `npm run verify` for the full repository gate, including Solidity coverage. To focus on what judges see in the walkthrough, run the simulator and verification browser specs.
+
+```sh
+npx playwright test workflow-simulator-v2.spec.ts workflow-verification-v2.spec.ts
+```
+
+Local integration tests exercise contract behavior with controlled event delivery. The explorer receipts document live execution on the listed networks. [CI workflow](.github/workflows/ci.yml) · [Coverage gates and automated evidence](docs/submission-evidence.md#verified-automated-evidence) · [Deployment guide](deployments/README.md)
 
 ### Verify the mainnet release receipts
 
