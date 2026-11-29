@@ -115,6 +115,8 @@ Match the Agent's `Dispatched` event to the origin transaction and log index. Th
 
 Run ID: `0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca`. See the workflow ID, program hash, and deployed source in the [mainnet evidence record](docs/submission-evidence.md#mainnet-income-sweep).
 
+Recheck all six release smoke runs with the [mainnet receipt verifier](#verify-the-mainnet-release-receipts).
+
 ## What the evidence covers
 
 | Behavior                                       | Evidence type and environment                          | Observed or asserted outcome                                                                                                                                                                                          |
@@ -229,6 +231,16 @@ Run `npm run verify` for the full repository gate. To reproduce individual check
 | `npx playwright test workflow-builder.spec.ts workflow-verification-v2.spec.ts workflow-proof-latency.spec.ts` | Browser checks for building a workflow and inspecting execution evidence.                   |
 
 Local integration tests exercise contract behavior with controlled event delivery. The explorer receipts document live execution on the listed networks. For build inputs, test coverage, and deployment checks, see the [CI workflow](.github/workflows/ci.yml), [automated evidence](docs/submission-evidence.md#verified-automated-evidence), and [deployment guide](deployments/README.md).
+
+### Verify the mainnet release receipts
+
+After installing dependencies with `npm ci`, run this from the repository root.
+
+```sh
+npm run verify:evidence
+```
+
+The verifier reads public RPCs on Unichain, Base, and Reactive Mainnet. It checks for status `0x1` on every recorded receipt, including workflow authorization and cleanup, and matches each run's Agent `Dispatched` and Vault `Outcome` logs to the smoke record. It prints a pass/fail table and exits nonzero if a check fails. It needs no wallet or API key and sends no transactions. [Smoke record](deployments/workflows-v2-mainnet-smoke.json) · [Verifier source](scripts/verify-evidence.mjs)
 
 ### Verify the mainnet payout through public RPC
 
