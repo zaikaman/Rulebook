@@ -35,6 +35,7 @@ import { loadConfig } from './config.js';
 import { createServiceClient, probeDatabase } from './db/client.js';
 import type { IndexerHealthSnapshot, ServerDeps } from './deps.js';
 import { registerRoutes } from './api/routes/index.js';
+import { registerMainnetEvidence } from './jobs/mainnetEvidence.js';
 import { TelegramDatabase, TelegramService, telegramOwnership } from './telegram/service.js';
 import { TelegramPoller } from './telegram/poller.js';
 import { TelegramWorker } from './telegram/worker.js';
@@ -359,6 +360,7 @@ export async function startServer(): Promise<void> {
     v2Mainnet && config.INDEXER_ENABLED
       ? new WorkflowV2Indexer(supabase, clients, v2Mainnet, app.log, telegram !== undefined)
       : undefined;
+  registerMainnetEvidence(app);
   await app.listen({ port: config.PORT, host: '0.0.0.0' });
   const rulewrightRun = rulewright?.run(app.log, rulewrightShutdown.signal);
   const assistantRun = assistant?.run(app.log, rulewrightShutdown.signal);
