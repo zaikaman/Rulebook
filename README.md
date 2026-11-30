@@ -8,7 +8,7 @@ Build personal, wallet-authorized automations on a visual canvas without writing
 
 **Reactive Omni Buildathon · Set It and Forget It · November 5–December 5, 2026**
 
-[Try the testnet builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet) · [Watch the 90-second demo](docs/demo/rulebook-buildathon.mp4) · [Follow the judge walkthrough](#judge-walkthrough) · [Deployed contracts](#deployed-contracts)
+[Try the testnet builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet) · [Watch the Buildathon demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) · [Follow the judge walkthrough](#judge-walkthrough) · [Deployed contracts](#deployed-contracts)
 
 [![CI](https://github.com/zaikaman/Rulebook/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zaikaman/Rulebook/actions/workflows/ci.yml)
 
@@ -26,7 +26,7 @@ Run `npm run verify:evidence` after `npm ci` to recheck all six release smoke ru
 
 ## Judge walkthrough
 
-Use the testnet builder and open the recorded runs without connecting a wallet. [90-second demo](docs/demo/rulebook-buildathon.mp4) · [Demo transcript](docs/demo/README.md)
+Use the testnet builder and open the recorded runs without connecting a wallet. [Watch the demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) · [Written demo walkthrough](docs/demo/README.md)
 
 1. Choose **New workflow → Income sweep** on **Unichain Sepolia**. Set the minimum payment to **1 USDC** and the payout to **0.20 USDC**. Set the smaller payment threshold to **0.25 USDC** and its payout to **0.05 USDC**. Enter a recipient address you control and choose **Open in builder**. [Testnet builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet)
 2. Open **Test** in the builder inspector. Try **1.20 USDC** to see the **0.20 USDC** payout, **0.60 USDC** to see the **0.05 USDC** payout, and **0.10 USDC** to see the skip. Watch the canvas highlight the path for each payment. [Simulator](#test-this-workflow)
@@ -166,12 +166,12 @@ forge test --root contracts --match-test testBudgetRaceRetriesWithNewAttemptAndS
 
 ## Buildathon track fit
 
-| Judging criterion | Evidence in Rulebook                                                                                                                                                                                    |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Execution         | A payment from a separate wallet completes the origin, dispatch, and callback loop on mainnet. [Three transaction receipts](#mainnet-proof)                                                             |
-| Integration       | Reactive watches for payment events and dispatches a callback to the authorized Vault, which chooses the branch and enforces the limits. [Reactive Omni integration](#how-reactive-omni-fits)           |
-| Usefulness        | A wallet owner can save from irregular income with a different payout for larger and smaller payments, a weekly budget, and a pause control. [Try the income sweep](#judge-walkthrough)                 |
-| Craft             | A captioned demo, a repeatable walkthrough, and automated tests cover the path from building a rule to inspecting its outcome. [Demo](docs/demo/rulebook-buildathon.mp4) · [Test suites](#verification) |
+| Judging criterion | Evidence in Rulebook                                                                                                                                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Execution         | A payment from a separate wallet completes the origin, dispatch, and callback loop on mainnet. [Three transaction receipts](#mainnet-proof)                                                                                  |
+| Integration       | Reactive watches for payment events and dispatches a callback to the authorized Vault, which chooses the branch and enforces the limits. [Reactive Omni integration](#how-reactive-omni-fits)                                |
+| Usefulness        | A wallet owner can save from irregular income with a different payout for larger and smaller payments, a weekly budget, and a pause control. [Try the income sweep](#judge-walkthrough)                                      |
+| Craft             | A captioned demo, a repeatable walkthrough, and automated tests cover the path from building a rule to inspecting its outcome. [Demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) · [Test suites](#verification) |
 
 [Official track brief and judging criteria](https://blog.reactive.network/reactive-omni-buildathon-thirty-days-to-find-out-what-one-second-buys/#set-it-and-forget-it)
 
