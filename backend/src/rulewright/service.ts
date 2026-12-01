@@ -97,6 +97,7 @@ export class RulewrightService {
         owner: this.demoOwner.toLowerCase(),
         origin,
         network: 'testnet',
+        demo: true,
         token_hash: hash(token),
         expires_at: date(expiresAt),
       })

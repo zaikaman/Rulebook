@@ -117,6 +117,57 @@ describe('Rulewright job queue', () => {
     expect(await enqueue('token-hash')).toEqual({ status: 'limited' });
   });
 
+  it('isolates demo sessions from signed-in wallet quotas and enforces per-session and guest-bucket caps', async () => {
+    await db.query(
+      `insert into rulewright_sessions (nonce, owner, origin, token_hash, expires_at, network, demo)
+        values ('demo-one', $1, $2, 'demo-token-one', now() + interval '20 minutes', 'testnet', true),
+          ('demo-two', $1, $2, 'demo-token-two', now() + interval '20 minutes', 'testnet', true),
+          ('demo-three', $1, $2, 'demo-token-three', now() + interval '20 minutes', 'testnet', true)`,
+      [wallet, origin],
+    );
+
+    // Exhausting the signed-in wallet's 20/day quota does not limit guest demo sessions.
+    await db.query(
+      'insert into rulewright_jobs (owner, session_hash, demo) select $1, $2, false from generate_series(1, 20)',
+      [wallet, 'token-hash'],
+    );
+    expect(await enqueue('token-hash')).toEqual({ status: 'limited' });
+    expect((await enqueue('demo-token-one')).status).toBe('queued');
+
+    // Individual demo session is capped at 12/day, while another demo session can continue.
+    await db.query(
+      'insert into rulewright_jobs (owner, session_hash, demo) select $1, $2, true from generate_series(1, 11)',
+      [wallet, 'demo-token-one'],
+    );
+    expect(await enqueue('demo-token-one')).toEqual({ status: 'limited' });
+    expect((await enqueue('demo-token-two')).status).toBe('queued');
+
+    // Exhausting the 80/day guest bucket limits new demo sessions, without affecting non-demo users
+    // or a signed-in session for the demo owner wallet itself.
+    await db.query(
+      'insert into rulewright_jobs (owner, session_hash, demo) select $1, $2, true from generate_series(1, 67)',
+      [wallet, 'demo-token-two'],
+    );
+    expect(await enqueue('demo-token-three')).toEqual({ status: 'limited' });
+
+    await db.query('delete from rulewright_jobs where owner = $1 and not demo', [wallet]);
+    expect((await enqueue('token-hash')).status).toBe('queued');
+
+    // Demo session constraint rejects mainnet or unsigned demo sessions.
+    await expect(
+      db.query(
+        "insert into rulewright_sessions (nonce, owner, origin, token_hash, expires_at, network, demo) values ('bad-net', $1, $2, 'bad-net-token', now() + interval '20 minutes', 'mainnet', true)",
+        [wallet, origin],
+      ),
+    ).rejects.toThrow(/rulewright_demo_session_testnet/);
+    await expect(
+      db.query(
+        "insert into rulewright_sessions (nonce, owner, origin, token_hash, expires_at, network, demo) values ('bad-tok', $1, $2, null, now() + interval '20 minutes', 'testnet', true)",
+        [wallet, origin],
+      ),
+    ).rejects.toThrow(/rulewright_demo_session_testnet/);
+  });
+
   it('grants queue operations only to the backend role', async () => {
     const { rows } = await db.query(`select
       has_function_privilege('anon', 'rulewright_claim()', 'execute') as claim_anon,

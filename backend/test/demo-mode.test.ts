@@ -207,6 +207,7 @@ describe('demo mode backend support', () => {
       owner: demoOwner,
       origin,
       network: 'testnet',
+      demo: true,
     });
     expect(String(inserted[0]!.nonce)).toMatch(/^demo:/);
 

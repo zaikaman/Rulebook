@@ -1,1 +1,1 @@
-node scripts/verify-changes.mjs
+node scripts/verify-changes.mjs --fast

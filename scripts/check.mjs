@@ -492,9 +492,7 @@ if (!fast) {
       ]),
     });
   } else {
-    console.log(
-      'SKIP  browser (--fast: run `npm run verify` before push or `npx playwright test <spec>` for UI changes)',
-    );
+    console.log('SKIP  browser (--fast: no changed or selected Playwright specs)');
   }
 }
 
