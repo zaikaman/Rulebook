@@ -33,6 +33,8 @@
     "notify:done": "npm run notify:done -w backend --",
     "verify": "node scripts/check.mjs",
     "verify:fast": "node scripts/check.mjs --fast",
+    "verify:contracts": "node scripts/verify-contracts-v2.mjs",
+    "check:verified": "node scripts/verify-contracts-v2.mjs --check",
     "verify:evidence": "npm run build -w packages/shared && node scripts/verify-evidence.mjs",
     "verify:changes": "node scripts/verify-changes.mjs",
     "lint:staged": "lint-staged",
