@@ -27,6 +27,7 @@ import {
 import {
   Add01Icon,
   Alert02Icon,
+  Archive02Icon,
   ArrowRight01Icon,
   ArrowUpRight01Icon,
   Book02Icon,
@@ -86,6 +87,7 @@ import {
   Callout,
   Dialog,
   ExternalLink,
+  FilterBar,
   FilterGroup,
   Pagination,
   Panel,
@@ -97,6 +99,7 @@ import {
   RunwayReadout,
   Select,
   Toolbar,
+  ViewTabs,
 } from '@/ui';
 import { appRoutes, safeNextPath, setupHref } from '@/lib/routes';
 import { RequireAccountSetup, findLinkedWorkflowChain } from './useLinkedAccount';
@@ -120,6 +123,7 @@ import { WorkflowCreditNotice } from './WorkflowCredit';
 import { useChainGasPrices } from './useGasPrices';
 import { useWorkflowHealth, workflowHealthHref, shortRun } from './health';
 import { WorkflowHealthPanel } from './WorkflowHealth';
+import { WorkflowQueueActivity } from './WorkflowQueueActivity';
 import { WorkflowWeeklyBudget } from './WeeklyBudget';
 import {
   archiveStateQueryKey,
@@ -261,23 +265,29 @@ export function WorkflowsV2() {
       {viewOwner && <WorkflowCreditNotice owner={viewOwner} readOnly={isDemoMode} />}
 
       {!!viewOwner && isDeploymentConfigured && (
-        <Toolbar>
-          <FilterGroup
-            label="Workflow collection"
-            options={workflowScopes.map((option) => ({
-              ...option,
-              count: option.value === scope ? rows.data?.total : undefined,
-            }))}
-            value={scope}
-            onChange={(value) => {
-              const next = new URLSearchParams(params);
-              if (value === 'archived') next.set('scope', value);
-              else next.delete('scope');
-              next.delete('after');
-              setParams(next);
-            }}
-          />
-        </Toolbar>
+        <ViewTabs
+          label="Workflow collection"
+          options={workflowScopes.map((option) => ({
+            ...option,
+            icon: (
+              <HugeiconsIcon
+                icon={option.value === 'current' ? Book02Icon : Archive02Icon}
+                size={15}
+                strokeWidth={1.8}
+              />
+            ),
+            count: option.value === scope ? rows.data?.total : undefined,
+          }))}
+          value={scope}
+          aside={scope === 'archived' && rows.isSuccess ? 'Run history stays available' : undefined}
+          onChange={(value) => {
+            const next = new URLSearchParams(params);
+            if (value === 'archived') next.set('scope', value);
+            else next.delete('scope');
+            next.delete('after');
+            setParams(next);
+          }}
+        />
       )}
 
       {rows.data?.syncing && !after && (
@@ -730,7 +740,12 @@ export function WorkflowDetailV2() {
           </PanelBody>
         </Dialog>
       )}
-      <WorkflowHealthPanel item={item} owner={viewOwner} readOnly={isDemoMode || archived} />
+      <WorkflowHealthPanel
+        item={item}
+        owner={viewOwner}
+        paymentWorkflow={program.trigger === workflowV2Trigger.payment}
+        readOnly={isDemoMode || archived}
+      />
       <WorkflowWeeklyBudget item={item} wallet={wallet} readOnly={isDemoMode || archived} />
       {!item.closed && !archived && (
         <WorkflowCreditNotice
@@ -1073,6 +1088,7 @@ const activityFilters = [
 
 export function WorkflowActivityV2() {
   const wallet = useWorkflowV2Wallet();
+  const queryClient = useQueryClient();
   const { viewOwner, demoAvailable, enterDemoMode } = useDemoMode();
   const { mode, isMainnet, automationName, isDeploymentConfigured } = useNetworkMode();
   const { params, setParams, after, setPage } = useWorkflowListParams(viewOwner);
@@ -1094,8 +1110,30 @@ export function WorkflowActivityV2() {
   const requestedId = scopes.data?.run;
   const workflowId = scopes.data?.workflow;
   const chain = scopes.data?.chain;
+  const availableChains = configuredFundsChains(mode);
+  const effectiveChain =
+    !workflowId && chain !== null && chain !== undefined && availableChains.includes(chain)
+      ? String(chain)
+      : 'all';
+  const queryChain = workflowId
+    ? chain
+    : effectiveChain === 'all'
+      ? undefined
+      : (Number(effectiveChain) as SettlementChain);
+  const networkOptions = [
+    { value: 'all', label: 'All' },
+    ...availableChains.map((id) => ({ value: String(id), label: getChain(id).name })),
+  ];
   const workflowHref = `${appRoutes.workflows}/${workflowId}${chain ? `?chain=${chain}` : ''}`;
   const filter = requestedId ? 'all' : (scopes.data?.status ?? 'all');
+  const hasFilters = filter !== 'all' || (!workflowId && effectiveChain !== 'all');
+  function resetActivityFilters() {
+    const next = new URLSearchParams(params);
+    next.delete('status');
+    if (!workflowId) next.delete('chain');
+    next.delete('after');
+    setParams(next);
+  }
   const [refreshing, setRefreshing] = useState(false);
   const query = useQuery({
     queryKey: [
@@ -1105,7 +1143,7 @@ export function WorkflowActivityV2() {
       viewOwner,
       workflowId,
       requestedId,
-      chain,
+      queryChain,
       filter,
       after,
     ],
@@ -1117,7 +1155,7 @@ export function WorkflowActivityV2() {
         ...(filter !== 'all' ? { status: filter } : {}),
         ...(requestedId ? { id: requestedId } : {}),
         ...(workflowId ? { workflow: workflowId } : {}),
-        ...(chain ? { chain: String(chain) } : {}),
+        ...(queryChain ? { chain: String(queryChain) } : {}),
         ...(after ? { after } : {}),
       });
       const response = await fetch(`${v2ApiBase}/v3/activity?${params}`, { signal });
@@ -1143,7 +1181,7 @@ export function WorkflowActivityV2() {
       <PageHeading
         eyebrow="Automation"
         title={requestedId ? 'Run details' : workflowId ? 'Workflow activity' : 'Activity'}
-        description={`Follow each run from the origin event through the ${automationName} decision to settlement.`}
+        description="Follow workflow runs from the origin event through Reactive dispatch to settlement."
         aside={
           <>
             <button
@@ -1152,7 +1190,12 @@ export function WorkflowActivityV2() {
               disabled={refreshing || !viewOwner || !isDeploymentConfigured}
               onClick={() => {
                 setRefreshing(true);
-                void query.refetch().finally(() => setRefreshing(false));
+                void Promise.all([
+                  query.refetch(),
+                  queryClient.refetchQueries({
+                    queryKey: ['workflow-v2', 'queue-activity', mode, viewOwner],
+                  }),
+                ]).finally(() => setRefreshing(false));
               }}
             >
               {refreshing ? (
@@ -1211,13 +1254,13 @@ export function WorkflowActivityV2() {
             },
             {
               icon: Shield01Icon,
-              title: isMainnet ? 'Reactive Mainnet decision' : 'Lasna decision',
-              copy: 'The agent evaluates the checks and records which path it chose.',
+              title: 'Reactive dispatch',
+              copy: 'The Agent requests a callback on the settlement network.',
             },
             {
               icon: Wallet01Icon,
               title: 'Settlement',
-              copy: 'The vault executes the approved action and the run is confirmed.',
+              copy: 'The Vault evaluates the final branch and settles the approved action.',
             },
           ]}
         />
@@ -1242,23 +1285,28 @@ export function WorkflowActivityV2() {
         </div>
       )}
 
-      {query.isPending && Boolean(viewOwner) && isDeploymentConfigured && (
-        <LoadingRegion label="Loading workflow activity…" className="rb-page-skeleton">
-          <div className="rb-page-skeleton-toolbar">
-            {[0, 1, 2, 3].map((index) => (
-              <Skeleton className="rb-skeleton--chip" key={index} />
-            ))}
-          </div>
-          <FeedSkeleton count={3} />
-        </LoadingRegion>
-      )}
-
       {!!viewOwner && !requestedId && isDeploymentConfigured && (
-        <Toolbar>
+        <FilterBar
+          aside={
+            hasFilters ? (
+              <Button variant="quiet" onClick={resetActivityFilters}>
+                Reset filters
+              </Button>
+            ) : (
+              <span className="rb-filter-bar-meta">
+                {query.isSuccess
+                  ? `${rows.length} ${rows.length === 1 ? 'run' : 'runs'} shown`
+                  : 'All runs'}
+              </span>
+            )
+          }
+        >
           <FilterGroup
-            label="Filter runs"
+            label="Status"
+            ariaLabel="Filter runs"
             options={activityFilters}
             value={filter}
+            defaultValue="all"
             onChange={(value) => {
               const next = new URLSearchParams(params);
               if (value === 'all') next.delete('status');
@@ -1267,8 +1315,42 @@ export function WorkflowActivityV2() {
               setParams(next);
             }}
           />
-        </Toolbar>
+          {!workflowId && availableChains.length > 1 && (
+            <FilterGroup
+              label="Network"
+              options={networkOptions}
+              value={effectiveChain}
+              defaultValue="all"
+              onChange={(value) => {
+                const next = new URLSearchParams(params);
+                if (value === 'all') next.delete('chain');
+                else next.set('chain', value);
+                next.delete('after');
+                setParams(next);
+              }}
+            />
+          )}
+        </FilterBar>
       )}
+
+      {query.isPending && Boolean(viewOwner) && isDeploymentConfigured && (
+        <LoadingRegion label="Loading workflow activity…" className="rb-page-skeleton">
+          <FeedSkeleton count={3} />
+        </LoadingRegion>
+      )}
+
+      {viewOwner &&
+        !requestedId &&
+        isDeploymentConfigured &&
+        (filter === 'all' || filter === 'other') && (
+          <WorkflowQueueActivity
+            key={`${mode}:${viewOwner}:${workflowId ?? ''}:${queryChain ?? ''}`}
+            owner={viewOwner}
+            mode={mode}
+            workflow={workflowId ?? undefined}
+            chain={queryChain ?? undefined}
+          />
+        )}
 
       {query.isSuccess && !rows.length && !after && (
         <EmptyState
@@ -1276,34 +1358,42 @@ export function WorkflowActivityV2() {
           title={
             requestedId
               ? 'Run unavailable for this wallet'
-              : filter === 'all'
-                ? 'No runs yet'
-                : 'No runs match this filter'
+              : !hasFilters
+                ? 'No dispatched runs yet'
+                : 'No dispatched runs match this filter'
           }
           description={
             requestedId
               ? 'Open the public proof to check whether this run has been indexed.'
-              : filter === 'all'
+              : !hasFilters
                 ? 'Runs appear here once a trigger fires and the agent evaluates the workflow’s conditions.'
-                : 'Choose another status to see more runs.'
+                : 'Adjust or reset the active filters to see more runs.'
           }
           action={
-            <Link
-              className="app-button"
-              to={withNetworkQuery(
-                requestedId
-                  ? `${appRoutes.runs}/${requestedId}`
+            hasFilters && !requestedId ? (
+              <Button onClick={resetActivityFilters}>Reset filters</Button>
+            ) : (
+              <Link
+                className="app-button"
+                to={withNetworkQuery(
+                  requestedId
+                    ? `${appRoutes.runs}/${requestedId}`
+                    : workflowId
+                      ? workflowHref
+                      : appRoutes.workflows,
+                  mode,
+                )}
+              >
+                {requestedId
+                  ? 'Open public proof'
                   : workflowId
-                    ? workflowHref
-                    : appRoutes.workflows,
-                mode,
-              )}
-            >
-              {requestedId ? 'Open public proof' : workflowId ? 'Open workflow' : 'View workflows'}
-            </Link>
+                    ? 'Open workflow'
+                    : 'View workflows'}
+              </Link>
+            )
           }
           steps={
-            requestedId || filter !== 'all'
+            requestedId || hasFilters
               ? undefined
               : [
                   `Trigger evaluates on ${automationName}`,
@@ -1327,8 +1417,6 @@ export function WorkflowActivityV2() {
                     : undefined;
             const runMode = networkModeForChain(run.chain);
             const runAutomationChain = automationChainFor(runMode);
-            const runDecisionLabel =
-              runMode === 'mainnet' ? 'Reactive Mainnet decision' : 'Lasna decision';
             return (
               <li key={`${run.chain}:${run.id}`} className="rb-run" data-tone={tone}>
                 <span className="rb-run-marker" aria-hidden="true">
@@ -1372,7 +1460,7 @@ export function WorkflowActivityV2() {
                     <TransactionLink
                       chain={runAutomationChain}
                       hash={run.lasnaTransaction}
-                      label={runDecisionLabel}
+                      label="Reactive dispatch"
                     />
                     <TransactionLink
                       chain={run.chain}

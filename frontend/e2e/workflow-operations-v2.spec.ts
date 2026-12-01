@@ -251,7 +251,9 @@ test('deletes a browser draft and keeps Activity filters in the URL', async ({ p
   });
   await filters.getByRole('button', { name: 'Pending', exact: true }).click();
   await filtered;
-  await expect(page.getByRole('heading', { name: 'No runs match this filter' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'No dispatched runs match this filter' }),
+  ).toBeVisible();
   await page.reload();
   await expect(filters.getByRole('button', { name: 'Pending', exact: true })).toHaveAttribute(
     'aria-pressed',

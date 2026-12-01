@@ -10,6 +10,7 @@ import {
   networkModeSchema,
   workflowDeploymentKey,
   workflowHealthResponseSchema,
+  workflowQueueActivityPageSchema,
   workflowIdSchema,
   workflowActivityFilterSchema,
   workflowActivityStatuses,
@@ -79,6 +80,18 @@ const marketCursor = z.object({
   block: z.number().int().nonnegative().safe(),
   index: z.number().int().nonnegative().max(2_147_483_647),
 });
+const queueCursor = marketCursor.extend({ before: z.boolean().optional() });
+const queueRow = z.object({
+  workflow_id: workflowIdSchema,
+  settlement_chain: settlementChain.nullable(),
+  title: z.string().nullable(),
+  kind: z.enum(['queued', 'dropped']),
+  transaction_hash: workflowIdSchema,
+  block_number: queueCursor.shape.block,
+  log_index: queueCursor.shape.index,
+  origin_chain: z.number().int().nullable(),
+  origin_transaction: workflowIdSchema.nullable(),
+});
 const run = z.object({
   id: workflowIdSchema,
   workflow_id: workflowIdSchema,
@@ -132,8 +145,9 @@ const proofRow = run
   })
   .extend({
     agent: addressSchema.optional(),
+    vault: addressSchema.nullish(),
   });
-const publicProofRow = proofRow.omit({ agent: true });
+const publicProofRow = proofRow.omit({ agent: true, vault: true });
 const proofColumns = Object.keys(proofRow.shape).join(',');
 const demoRunRow = z.object({
   id: workflowIdSchema,
@@ -171,6 +185,7 @@ function runProof(row: z.infer<typeof proofRow>) {
     originLogIndex: row.origin_log_index,
     lasnaTransaction: row.lasna_transaction,
     destinationTransaction: row.destination_transaction,
+    ...(row.vault ? { vault: row.vault } : {}),
     expiresAt: row.expires_at,
     status: row.status,
     path: row.path,
@@ -466,6 +481,65 @@ export function registerWorkflowV2Routes(
       nextCursor: page.nextCursor,
       previousCursor: page.previousCursor,
     };
+  });
+
+  app.get('/v3/activity/queue', routeRateLimit, async (request, reply) => {
+    const input = query
+      .pick({ owner: true, workflow: true, after: true, network: true, chain: true })
+      .safeParse(request.query);
+    if (!input.success)
+      return reply.code(400).send({ message: 'Check the queue activity filters.' });
+    const { owner, workflow, after, network, chain } = input.data;
+    const { deployment, chains } = resolveDeployment(network);
+    if (!deployment) return { events: [], nextCursor: null, previousCursor: null };
+    if (chain !== undefined && !chains.includes(chain)) {
+      return reply.code(400).send({ message: 'Check the activity network.' });
+    }
+    const scope = pageScope('queue-activity', deployment, owner, workflow, chain);
+    let cursor;
+    try {
+      cursor = after ? readPageCursor(after, queueCursor, scope) : undefined;
+    } catch {
+      return reply.code(400).send({ message: 'This queue activity page link is invalid.' });
+    }
+    const ascending = Boolean(cursor?.before);
+    let pageQuery = db
+      .from('workflow_v2_queue_activity')
+      .select(Object.keys(queueRow.shape).join(','))
+      .match({ deployment, chain: automationChainFor(network), owner });
+    if (workflow) pageQuery = pageQuery.eq('workflow_id', workflow);
+    if (chain !== undefined)
+      pageQuery = pageQuery.or(`settlement_chain.eq.${chain},settlement_chain.is.null`);
+    if (cursor) {
+      const comparison = ascending ? 'gt' : 'lt';
+      pageQuery = pageQuery.or(
+        `block_number.${comparison}.${cursor.block},and(block_number.eq.${cursor.block},log_index.${comparison}.${cursor.index})`,
+      );
+    }
+    const { data, error } = await pageQuery
+      .order('block_number', { ascending })
+      .order('log_index', { ascending })
+      .limit(workflowPageSize + 1);
+    if (error) throw error;
+    const page = bidirectionalPage(z.array(queueRow).parse(data), cursor, (row, before) =>
+      encodePageCursor(scope, { block: row.block_number, index: row.log_index, before }),
+    );
+    return workflowQueueActivityPageSchema.parse({
+      events: page.items.map((row) => ({
+        workflowId: row.workflow_id,
+        settlementChain: row.settlement_chain,
+        title: row.title,
+        kind: row.kind,
+        transaction: row.transaction_hash,
+        logIndex: row.log_index,
+        origin:
+          row.origin_transaction && row.origin_chain && row.origin_chain > 0
+            ? { chain: row.origin_chain, transaction: row.origin_transaction }
+            : null,
+      })),
+      nextCursor: page.nextCursor,
+      previousCursor: page.previousCursor,
+    });
   });
 
   app.get('/v3/runs/recent', routeRateLimit, async (request, reply) => {

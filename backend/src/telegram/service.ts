@@ -91,11 +91,7 @@ export function telegramOwnership(
 export class TelegramDatabase {
   constructor(private readonly client: SupabaseClient) {}
 
-  async rpc<T>(
-    name: string,
-    params: Record<string, unknown>,
-    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
-  ): Promise<T> {
+  async rpc<T>(name: string, params: Record<string, unknown>, schema: z.ZodType<T>): Promise<T> {
     const { data, error } = await this.client
       .rpc(name, params)
       .abortSignal(AbortSignal.timeout(8_000));

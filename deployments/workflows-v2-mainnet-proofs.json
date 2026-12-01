@@ -13,7 +13,8 @@
       "expiresAt": 1795879254,
       "status": "confirmed",
       "path": 0,
-      "reason": null
+      "reason": null,
+      "vault": "0x4DdF336d9c12E390A541F43F2e222953fbb749fe"
     },
     {
       "id": "0x2d9908ebccca010edd302313332269f89fbfc1dd77d2ac0d60491f7ba3cff89d",
@@ -27,7 +28,8 @@
       "expiresAt": 1795879199,
       "status": "confirmed",
       "path": 3,
-      "reason": null
+      "reason": null,
+      "vault": "0x4DdF336d9c12E390A541F43F2e222953fbb749fe"
     },
     {
       "id": "0xa9ffbb74a71849c4201db56952aaf756cffcdadaebe94e2f8b14ab429ef5c7ab",
@@ -41,7 +43,8 @@
       "expiresAt": 1795879190,
       "status": "confirmed",
       "path": 1,
-      "reason": null
+      "reason": null,
+      "vault": "0x4DdF336d9c12E390A541F43F2e222953fbb749fe"
     },
     {
       "id": "0x6223c8fbd07cdf54d1207f654f0ce66bfb3d86a548d48a229cf933f0766a2d7a",
@@ -55,7 +58,8 @@
       "expiresAt": 1795878861,
       "status": "confirmed",
       "path": 0,
-      "reason": null
+      "reason": null,
+      "vault": "0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0"
     },
     {
       "id": "0x3442bef2a4de9c21158fdd3ce75a27b0fee786b17253f390a11db15f9a24d230",
@@ -69,7 +73,8 @@
       "expiresAt": 1795878807,
       "status": "confirmed",
       "path": 3,
-      "reason": null
+      "reason": null,
+      "vault": "0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0"
     },
     {
       "id": "0xb4cf7cf24901f4eb9c56bb6ff0e66b91ddbbc7d61ba5865b5f9e558b302440c3",
@@ -83,7 +88,8 @@
       "expiresAt": 1795878799,
       "status": "confirmed",
       "path": 1,
-      "reason": null
+      "reason": null,
+      "vault": "0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0"
     },
     {
       "id": "0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca",
@@ -97,7 +103,10 @@
       "expiresAt": 1795873778,
       "status": "confirmed",
       "path": 1,
-      "reason": null
+      "reason": null,
+      "vault": "0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0",
+      "inputUsdcBaseUnits": "1200000",
+      "spentUsdcBaseUnits": "200000"
     }
   ]
 }

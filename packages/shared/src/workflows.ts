@@ -1,6 +1,6 @@
 import { parseUnits, type Hex } from 'viem';
 import { z } from 'zod';
-import { fundsChainIdSchema } from './schemas.js';
+import { addressSchema, fundsChainIdSchema } from './schemas.js';
 
 export const workflowLimits = { nodes: 15, conditionDepth: 3, stepsPerPath: 3 } as const;
 
@@ -50,6 +50,7 @@ export const workflowV2RunProofSchema = z.object({
   originLogIndex: z.string().regex(/^\d+$/),
   lasnaTransaction: workflowIdSchema,
   destinationTransaction: workflowIdSchema.nullable(),
+  vault: addressSchema.optional(),
   expiresAt: z.number().int().nonnegative().safe(),
   status: workflowV2RunStatusSchema,
   outcomeUnconfirmed: z.boolean().optional(),
@@ -58,6 +59,27 @@ export const workflowV2RunProofSchema = z.object({
 });
 
 export type WorkflowV2RunProof = z.infer<typeof workflowV2RunProofSchema>;
+
+export const workflowQueueActivityPageSchema = z.object({
+  events: z.array(
+    z.object({
+      workflowId: workflowIdSchema,
+      settlementChain: fundsChainIdSchema.nullable(),
+      title: z.string().nullable(),
+      kind: z.enum(['queued', 'dropped']),
+      transaction: workflowIdSchema,
+      logIndex: z.number().int().nonnegative(),
+      origin: z
+        .object({ chain: z.number().int().positive(), transaction: workflowIdSchema })
+        .nullable(),
+    }),
+  ),
+  nextCursor: z.string().nullable(),
+  previousCursor: z.string().nullable(),
+});
+
+// Shared with the deployed WorkflowAgentStorageV2 MAX_PENDING limit.
+export const workflowPaymentQueueLimit = 8;
 
 export const workflowV2RecentRunsResponseSchema = z.object({
   runs: z.array(workflowV2RunProofSchema),

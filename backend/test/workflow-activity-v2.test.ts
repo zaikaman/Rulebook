@@ -9,6 +9,7 @@ import {
   UNICHAIN_MAINNET_CHAIN_ID,
   UNICHAIN_SEPOLIA_CHAIN_ID,
   workflowDeploymentKey,
+  workflowV2RecentRunsResponseSchema,
 } from '@rulebook/shared';
 import { createClient } from '@supabase/supabase-js';
 import Fastify from 'fastify';
@@ -24,6 +25,7 @@ it('serves the seven published Mainnet proofs without the live index', async () 
       'utf8',
     ),
   );
+  const { runs } = workflowV2RecentRunsResponseSchema.parse(evidence);
   const app = Fastify();
   const db = createClient('https://database.example', 'fixture-key', {
     global: {
@@ -38,8 +40,8 @@ it('serves the seven published Mainnet proofs without the live index', async () 
     expect(recent.statusCode).toBe(200);
     expect(recent.json().runs).toHaveLength(7);
     const limited = await app.inject('/v3/runs/recent?network=mainnet&limit=1');
-    expect(limited.json().runs).toEqual(evidence.runs.slice(0, 1));
-    const run = evidence.runs.at(-1);
+    expect(limited.json().runs).toEqual(runs.slice(0, 1));
+    const run = runs.at(-1)!;
     const proof = await app.inject(`/v3/runs/${run.id}?network=mainnet`);
     expect(proof.json()).toEqual(run);
   } finally {

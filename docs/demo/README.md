@@ -1,19 +1,15 @@
 # Income sweep demo
 
-[Watch the captioned demo on YouTube (1:30)](https://www.youtube.com/watch?v=nt2Qpk1_H1Q). The first half shows an unsigned draft on the hosted app. The second half opens receipts from the November 28 Testnet runs.
+Start with the wallet-free Unichain Mainnet proof. A **1.20 USDC** payment reached the Vault, and the Vault sent **0.20 USDC** to savings. Then compare the smaller branch on Testnet, where **0.60 USDC** triggered a **0.05 USDC** payout. [Inspect the live income sweep](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet) · [See the second branch](https://rulebook-chi.vercel.app/runs/0xfa496fb75cc35521f8bdc9baf81a48ec3553d8a2c60202d889fea014d603f0de?network=testnet)
 
-## Transcript
+## Video walkthrough
 
-**0:00 · Rulebook.** Rulebook sets aside part of an incoming payment automatically. Follow one income sweep from a draft to a real testnet receipt.
+The **2:48** video follows a separate Testnet run from wallet setup through its confirmed payout. [Watch the captioned demo](https://www.youtube.com/watch?v=nt2Qpk1_H1Q)
 
-**0:10 · Build the rule.** Choose the Income sweep recipe on Unichain Sepolia. For a payment of at least 1 USDC, send 0.20 USDC. For a smaller payment of at least 0.25 USDC, send 0.05 USDC. Below that, skip. Choose the wallet that receives the sweep. [Open the builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet)
+- **0:18 · Set up the wallet.** Create a Vault on Unichain Sepolia and an Agent on Reactive Lasna. Fund watching credit, callback credit, and the Vault’s test USDC. [Watch setup](https://www.youtube.com/watch?v=nt2Qpk1_H1Q&t=18s)
+- **0:51 · Draft with Rulewright.** Ask for a 0.20 USDC payout at or above 1 USDC and a 0.05 USDC payout at or above 0.25 USDC. Review the draft and apply it to the canvas. [Watch drafting](https://www.youtube.com/watch?v=nt2Qpk1_H1Q&t=51s)
+- **1:29 · Test the three paths.** Preview the larger payout, the smaller payout, and **Do nothing**. [Watch the simulator](https://www.youtube.com/watch?v=nt2Qpk1_H1Q&t=89s)
+- **1:46 · Review and activate.** Check the recipient and the 0.20 USDC per-run cap. Authorize the Vault on Unichain Sepolia, then enable watching on Reactive Lasna. [Watch approval](https://www.youtube.com/watch?v=nt2Qpk1_H1Q&t=106s)
+- **2:02 · Send a payment and inspect the proof.** Send 1.20 test USDC from another wallet. Follow the payment and Reactive dispatch from Activity, then open the settlement receipt to see the 0.20 USDC payout. [Watch the live payout](https://www.youtube.com/watch?v=nt2Qpk1_H1Q&t=122s)
 
-**0:31 · Review the limits.** The canvas shows all three paths. Set a 1 USDC weekly budget, then review the recipient and spending limits. The owner authorizes the Vault on Unichain, then enables watching on Reactive Lasna.
-
-**0:47 · Follow the proof.** In the confirmed run, the first receipt is the incoming payment. Lasna observes it and requests a callback. The third receipt shows what the Vault did. All three receipts are public. [Open the 1.20 USDC run](https://rulebook-chi.vercel.app/runs/0xfde2a4ef2a2dbebae6417c14112ef7ab6626867c7da52fd50d784e71aac57309?network=testnet)
-
-**1:04 · Verify the callback.** The explorer identifies the callback proxy and the completed transfer. The Vault sent 0.20 USDC to the recipient after a 1.20 USDC payment. [View the transfer](https://unichain-sepolia.blockscout.com/tx/0xa149f9cffbff4b1ed121e6d581b95c92dc7506b1d65403fa7d3e2d68bd64bf1a?tab=token_transfers)
-
-**1:17 · Compare a second run.** A separate 0.60 USDC payment took the smaller branch and sent 0.05 USDC. The repository links to both runs, the deployed contracts, and the steps to try it yourself. [Open the 0.60 USDC run](https://rulebook-chi.vercel.app/runs/0xfa496fb75cc35521f8bdc9baf81a48ec3553d8a2c60202d889fea014d603f0de?network=testnet) · [View the transfer](https://unichain-sepolia.blockscout.com/tx/0xf521d0901b6c18bcc9f052f5d0f1e5dc7007b59b92bc68b19a9075d50dfdaab6?tab=token_transfers)
-
-[Run your own income sweep](../workflows.md#run-your-first-income-sweep) · [Verify the contracts and trace the source](../submission-evidence.md#trace-a-receipt-through-the-code)
+[Try the income sweep](https://rulebook-chi.vercel.app/workflows/new?recipe=income-sweep&network=testnet) · [Run your own income sweep](../workflows.md#run-your-first-income-sweep) · [Trace a receipt through the code](../submission-evidence.md#trace-a-receipt-through-the-code)

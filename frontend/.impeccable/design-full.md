@@ -303,6 +303,7 @@ New feature code imports from `src/ui`. A feature file may keep layout-only clas
 | `PageHeading`                                       | Page title, description, breadcrumb, aside            | `header.app-heading`                 |
 | `Toolbar`                                           | Search and filter rows                                | `div.rb-toolbar`                     |
 | `FilterBar`, `FilterGroup`                          | Unified search toolbar + container-aware facet groups | raw `rb-filter-group` / `rb-filters` |
+| `ViewTabs`                                          | Switch between mutually exclusive page collections    | Feature-specific collection controls |
 
 Rules that apply across components:
 
@@ -314,6 +315,7 @@ Rules that apply across components:
 - `Field` renders its hint and error outside the label so a control's accessible name stays the field name; controls receive the hint and error ids to set `aria-describedby`.
 - `Select` keeps a grouped choice inside the workspace: a `role="combobox"` trigger, an absolutely positioned `listbox`, arrow/Home/End/Enter/Escape/Tab handling, and `aria-activedescendant` on the trigger. Use it instead of a native `select` wherever the operating system's option window would escape the design system or clip at the viewport.
 - `FilterBar` accepts an optional `toolbar` header slot and arranges `FilterGroup` facets in a container-aware 1 / 2+1 / 3 column grid inside one tonal surface. Pass `defaultValue` to `FilterGroup` so the default `"All"` chip renders as a calm neutral raised chip while narrowing selections receive the accent tint and a facet indicator dot on the label.
+- `FilterBar` also accepts an `aside` for compact controls such as **Reset filters**. `ViewTabs` uses a labeled group of buttons with `aria-pressed` and supports an optional count per collection.
 - If a new pattern is genuinely missing, add it to `src/ui`, document it here, then use it.
 
 ### Adding a UI surface
@@ -330,7 +332,7 @@ Bookkeeper is the wallet-verified account assistant. It opens from the workspace
 
 - Compose the header, actions, verification card, and failure states from `Button`, `Callout`, `Dialog`, and `ErrorState`. The thread, tool trace, suggestion list, reference chips, and composer are assistant layout classes in `src/styles/assistant.css`.
 - Every account fact comes from a read-only tool call. Show the call as a trace row above the answer; never render a balance or run from the model's memory.
-- Keep the verification card explicit: off-chain signature, no gas, no session timeout, read-only access. The session token is held in memory, not localStorage, so a reload asks for a new signature.
+- Explain that verification uses a gas-free signature and grants read-only access for the selected network. The token expires after seven days and lives in page memory. Reloading asks for a new signature. [Bookkeeper access](../../docs/assistant.md#access)
 - Answer links are chips below the bubble. Do not put bare addresses or fabricated URLs in chat copy.
 - The composer stays available while a response streams; Enter sends, Shift+Enter breaks the line, and Escape closes through `Dialog`.
 

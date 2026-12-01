@@ -52,7 +52,7 @@ export class ApiClient {
 
   private async request<T>(
     path: string,
-    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+    schema: z.ZodType<T>,
     init?: RequestInit,
     baseUrl = this.baseUrl,
   ): Promise<T> {
@@ -200,7 +200,7 @@ export class ApiClient {
   private telegramRequest<T>(
     agent: string,
     suffix: string,
-    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+    schema: z.ZodType<T>,
     method = 'GET',
     body?: object,
     signal?: AbortSignal,

@@ -1,10 +1,17 @@
-import { workflowHealthKey } from '@rulebook/shared';
+import {
+  automationChainFor,
+  workflowAgentV2Abi,
+  workflowHealthKey,
+  workflowPaymentQueueLimit,
+} from '@rulebook/shared';
+import { useQuery } from '@tanstack/react-query';
 import type { Address } from 'viem';
 import { Link } from 'react-router';
 
 import { useNetworkMode, withNetworkQuery } from '@/lib/networkMode';
 import { appRoutes } from '@/lib/routes';
 import { Badge, FactList, Panel, PanelBody, PanelHeader, PanelHeading } from '@/ui';
+import { workflowClient } from './chainV2';
 import {
   shortRun,
   useWorkflowHealth,
@@ -16,14 +23,29 @@ import {
 export function WorkflowHealthPanel({
   item,
   owner,
+  paymentWorkflow,
   readOnly = false,
 }: {
-  readonly item: WorkflowHealthItem;
+  readonly item: WorkflowHealthItem & { readonly agent: Address };
   readonly owner?: Address;
+  readonly paymentWorkflow: boolean;
   readonly readOnly?: boolean;
 }) {
   const { mode } = useNetworkMode();
   const { rows, pending, runsUnavailable, creditsUnavailable } = useWorkflowHealth(owner, [item]);
+  const queue = useQuery({
+    queryKey: ['workflow-v2', 'pending-runs', mode, item.agent, item.id],
+    enabled: paymentWorkflow,
+    queryFn: () =>
+      workflowClient(automationChainFor(mode)).readContract({
+        address: item.agent,
+        abi: workflowAgentV2Abi,
+        functionName: 'pendingRuns',
+        args: [item.id],
+      }),
+    refetchInterval: 12_000,
+    retry: 1,
+  });
   const view = rows.get(workflowHealthKey(item.chain, item.id));
   if (!view) return null;
   const href = workflowHealthHref(view.health, item.id, view.lastRun?.id, view.chain, mode);
@@ -31,6 +53,18 @@ export function WorkflowHealthPanel({
     view.health.fix === 'run' || view.health.fix === 'activity' || view.health.fix === 'account';
   const showFix = Boolean(href && view.health.fixLabel && (!readOnly || readOnlySafeFix));
   const facts = [
+    ...(paymentWorkflow
+      ? [
+          {
+            term: 'Sweep queue',
+            value: queue.isError
+              ? 'Live queue count unavailable'
+              : queue.data === undefined
+                ? 'Checking the live queue…'
+                : `${queue.data} ${queue.data === 1n ? 'payment' : 'payments'} waiting for budget · limit ${workflowPaymentQueueLimit}`,
+          },
+        ]
+      : []),
     {
       term: 'Last successful run',
       value: view.lastSuccess ? (

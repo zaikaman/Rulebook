@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+
+import { PGlite } from '@electric-sql/pglite';
 import {
   BASE_MAINNET_CHAIN_ID,
   BASE_SEPOLIA_CHAIN_ID,
@@ -56,6 +59,7 @@ function hash(byte: string): Hex {
 interface FakeDbOptions {
   cursors?: Record<number, number>;
   accounts?: Record<number, Address[]>;
+  postgres?: PGlite;
 }
 
 function recordBatch(
@@ -90,12 +94,37 @@ function createFakeDb(options: FakeDbOptions = {}) {
         if (method === 'POST') {
           const rawBody = typeof init?.body === 'string' ? init.body : '[]';
           const parsed = JSON.parse(rawBody);
-          if (table === 'workflow_v2_apply_indexer_batch') return recordBatch(upserts, parsed);
+          if (table === 'workflow_v2_apply_indexer_batch') {
+            if (options.postgres) {
+              const { rows } = await options.postgres.query<{ applied: boolean }>(
+                'select workflow_v2_apply_indexer_batch($1,$2,$3,$4,$5,$6,$7,$8) as applied',
+                [
+                  parsed.p_deployment,
+                  parsed.p_chain,
+                  parsed.p_expected_block,
+                  parsed.p_expected_hash,
+                  parsed.p_block,
+                  parsed.p_hash,
+                  parsed.p_time,
+                  JSON.stringify(parsed.p_events),
+                ],
+              );
+              return Response.json(rows[0]?.applied);
+            }
+            return recordBatch(upserts, parsed);
+          }
         }
 
         if (table === 'workflow_v2_cursors') {
           const chainParam = url.searchParams.get('chain') ?? '';
           const chain = Number(chainParam.replace(/^eq\./, ''));
+          if (options.postgres) {
+            const { rows } = await options.postgres.query(
+              'select block_number, block_hash from workflow_v2_cursors where deployment = $1 and chain = $2',
+              [url.searchParams.get('deployment')?.slice(3), chain],
+            );
+            return Response.json(rows[0] ?? null);
+          }
           const block = options.cursors?.[chain];
           return Response.json(block === undefined ? null : { block_number: block });
         }
@@ -159,6 +188,210 @@ function makeClient(
 }
 
 describe('WorkflowV2Indexer', () => {
+  it('writes on-chain text containing NUL to PostgreSQL and indexes the next batch', async () => {
+    const postgres = new PGlite();
+    try {
+      await postgres.exec('create role anon; create role authenticated; create role service_role;');
+      const migrations = new URL('../../db/migrations/', import.meta.url);
+      for (const name of readdirSync(migrations)
+        .filter((name) => name.endsWith('.sql'))
+        .sort()) {
+        await postgres.exec(readFileSync(new URL(name, migrations), 'utf8'));
+      }
+      const agent = addr(21);
+      const owner = addr(22);
+      const workflow = hash('a');
+      const runId = hash('b');
+      const originTransaction = hash('c');
+      const transactionHash = hash('d');
+      const queueTransaction = hash('e');
+      const canonicalHash = hash('f');
+      const chain = UNICHAIN_SEPOLIA_CHAIN_ID;
+      const program = encodeWorkflowV2(
+        createWorkflowV2Recipe(
+          'income-sweep',
+          {
+            minimumPaymentUsdc: '1',
+            sendUsdc: '0.20',
+            recipient: owner,
+          },
+          chain,
+        ),
+      );
+      const programHash = keccak256(program);
+      const { db } = createFakeDb({ postgres, accounts: { [LASNA_CHAIN_ID]: [agent] } });
+      const first = makeClient(120n, ({ address }) =>
+        address === LASNA_FACTORY
+          ? [
+              { eventName: 'AgentCreated', blockNumber: 100n, logIndex: 0, args: { agent, owner } },
+              {
+                eventName: 'Published',
+                blockNumber: 100n,
+                logIndex: 1,
+                args: {
+                  listing: 1n,
+                  chain,
+                  owner,
+                  agent,
+                  workflow,
+                  programHash,
+                  title: 'Pay\u0000ment',
+                  description: 'Alpha\u0000Beta\u0000',
+                },
+              },
+            ]
+          : [
+              {
+                eventName: 'Enabled',
+                address: agent,
+                blockNumber: 100n,
+                logIndex: 2,
+                args: {
+                  workflow,
+                  epoch: 1n,
+                  chain,
+                  programHash,
+                  title: 'Sweep\u0000today',
+                },
+              },
+              {
+                eventName: 'Queued',
+                address: agent,
+                blockNumber: 100n,
+                logIndex: 3,
+                transactionHash: queueTransaction,
+                args: { workflow, runId, observed: 1_200_000n, actor: owner },
+              },
+              {
+                eventName: 'QueueDropped',
+                address: agent,
+                blockNumber: 100n,
+                logIndex: 4,
+                transactionHash: queueTransaction,
+                args: { workflow, runId: hash('1') },
+              },
+            ],
+      );
+      const unichain = makeClient(200n, () => []).client;
+      await new WorkflowV2Indexer(
+        db,
+        {
+          lasna: Object.assign(first.client, { readContract: vi.fn(async () => program) }),
+          unichain,
+        },
+        DEPLOYMENT,
+        silentLogger,
+      ).syncOnce();
+      expect((await postgres.query('select block_number from workflow_v2_cursors')).rows).toEqual([
+        { block_number: 100 },
+      ]);
+      expect(
+        (
+          await postgres.query(
+            'select id, workflow_id, title, description, log_index from workflow_v2_market_listings',
+          )
+        ).rows,
+      ).toEqual([
+        {
+          id: '1',
+          workflow_id: workflow,
+          title: 'Pay\uFFFDment',
+          description: 'Alpha\uFFFDBeta\uFFFD',
+          log_index: 1,
+        },
+      ]);
+      expect(
+        (await postgres.query('select workflow_id, title from workflow_v2_activations')).rows,
+      ).toEqual([{ workflow_id: workflow, title: 'Sweep\uFFFDtoday' }]);
+      const queueActivity = () =>
+        postgres.query(
+          'select kind, transaction_hash, origin_transaction from workflow_v2_queue_activity where owner = $1 order by log_index',
+          [owner],
+        );
+      expect((await queueActivity()).rows).toEqual([
+        { kind: 'queued', transaction_hash: queueTransaction, origin_transaction: null },
+        { kind: 'dropped', transaction_hash: queueTransaction, origin_transaction: null },
+      ]);
+
+      const later = makeClient(121n, ({ address, fromBlock }) =>
+        address === LASNA_FACTORY || fromBlock !== 101n
+          ? []
+          : [
+              {
+                eventName: 'Dispatched',
+                address: agent,
+                blockNumber: 101n,
+                logIndex: 0,
+                transactionHash,
+                args: {
+                  workflow,
+                  epoch: 1n,
+                  chain,
+                  programHash,
+                  runId,
+                  originChain: chain,
+                  originTransaction,
+                  originLogIndex: 4n,
+                  expiresAt: 1_900_000_000n,
+                },
+              },
+            ],
+      );
+      await new WorkflowV2Indexer(
+        db,
+        {
+          lasna: Object.assign(later.client, {
+            getBlock: async () => ({ hash: canonicalHash, timestamp: 1_700_000_101n }),
+          }),
+          unichain,
+        },
+        DEPLOYMENT,
+        silentLogger,
+      ).syncOnce();
+      expect((await postgres.query('select block_number from workflow_v2_cursors')).rows).toEqual([
+        { block_number: 101 },
+      ]);
+      expect(
+        (
+          await postgres.query(
+            'select id, origin_transaction, origin_log_index, lasna_transaction from workflow_v2_runs',
+          )
+        ).rows,
+      ).toEqual([
+        {
+          id: runId,
+          origin_transaction: originTransaction,
+          origin_log_index: '4',
+          lasna_transaction: transactionHash,
+        },
+      ]);
+      expect((await queueActivity()).rows).toEqual([
+        {
+          kind: 'queued',
+          transaction_hash: queueTransaction,
+          origin_transaction: originTransaction,
+        },
+        { kind: 'dropped', transaction_hash: queueTransaction, origin_transaction: null },
+      ]);
+      const deployment = workflowDeploymentKey(LASNA_CHAIN_ID, LASNA_FACTORY);
+      expect(
+        (
+          await postgres.query('select workflow_v2_rewind($1, $2, 101, $3, 99, 99) as applied', [
+            deployment,
+            LASNA_CHAIN_ID,
+            canonicalHash,
+          ])
+        ).rows,
+      ).toEqual([{ applied: true }]);
+      expect((await postgres.query('select block_number from workflow_v2_cursors')).rows).toEqual([
+        { block_number: 99 },
+      ]);
+      expect((await postgres.query('select * from workflow_v2_queue_events')).rows).toEqual([]);
+    } finally {
+      await postgres.close();
+    }
+  });
+
   it('never calls getLogs without an address and skips event scans when no accounts exist', async () => {
     const { db, upserts } = createFakeDb();
     const lasna = makeClient(200n, () => []);

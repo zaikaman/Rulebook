@@ -38,3 +38,4 @@ export {
 export { Select, type SelectGroup, type SelectOption, type SelectProps } from './Select.js';
 export { SyncState, type SyncStateProps } from './SyncState.js';
 export { Toolbar } from './Toolbar.js';
+export { ViewTabs, type ViewTabOption, type ViewTabsProps } from './ViewTabs.js';

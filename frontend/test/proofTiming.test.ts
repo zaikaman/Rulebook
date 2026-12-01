@@ -80,9 +80,8 @@ describe('proofTiming', () => {
       decisionShortName: 'Lasna',
     });
     expect(minorSkew.clockSkewDetected).toBe(true);
-    expect(minorSkew.hops[0]?.formatted).toBe('+<1s');
-    expect(minorSkew.hops[1]?.formatted).toBe('+4s');
-    expect(minorSkew.formattedTotal).toBe('2s');
+    expect(minorSkew.hops).toEqual([]);
+    expect(minorSkew.formattedTotal).toBeNull();
 
     const severeSkew = computeProofLatency({
       originTimestamp: 1_764_270_020,
@@ -93,8 +92,7 @@ describe('proofTiming', () => {
       decisionShortName: 'Lasna',
     });
     expect(severeSkew.clockSkewDetected).toBe(true);
-    expect(severeSkew.hops[0]?.formatted).toBe('Unavailable');
-    expect(severeSkew.hops[1]?.formatted).toBe('+5s');
+    expect(severeSkew.hops).toEqual([]);
     expect(severeSkew.formattedTotal).toBeNull();
     expect(severeSkew.isComplete).toBe(false);
   });

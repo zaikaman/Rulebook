@@ -231,6 +231,11 @@ Don't:
 
 Use `CardGrid` with `LinkCard` for items that open a detail page. Use the compact grid for short descriptions and let network badges wrap inside the footer at narrow widths. Keep the card cue short and name the item in the card title.
 
+## Collection switchers and filter bars
+
+- Use `ViewTabs` (`src/ui/ViewTabs.tsx`, `.rb-view-tabs`) for switching between top-level collections (such as Current and Archived workflows). Keep it flush with the content grid and reserve counts for framed mono pills on each tab.
+- Use `FilterBar` (`src/ui/FilterGroup.tsx`, `.rb-filter-bar`) with `FilterGroup` whenever filtering a list or feed (such as Marketplace listings or Activity runs). Pass `defaultValue` on each `FilterGroup` so the resting state stays neutral and only active filters highlight, and use `FilterBar`'s `aside` slot for compact result counts or `Reset filters` when no search input is needed.
+
 ### `src/ui` Primitives Added for Costs & Funding
 
 - `ExternalLink` (`src/ui/ExternalLink.tsx`, `.rb-external-link`): Opens outbound resources (`target="_blank" rel="noreferrer"`) with an outbound arrow icon and screen-reader new-tab notice. Supports `'link'` (default inline accent link) and `'button'` variants.
@@ -238,6 +243,10 @@ Use `CardGrid` with `LinkCard` for items that open a detail page. Use the compac
 
 Use `LatencyBar` for labeled cross-chain timing. Use `RunProofPanel` and `RunProofList`
 for wallet-free proof links with network, status, and timing metadata.
+
+In the run proof, present receipt-backed payout amounts and recipients with `FactList`.
+Show **Chain clocks disagree** in place of the duration chart when the reported block
+timestamps put a later stage before an earlier one. Keep the individual receipt links available.
 
 The workflow inspector shows the live dry-run result before its controls. A schedule with no
 scenario inputs opens directly on the result and actions. Use `Button` for examples that change

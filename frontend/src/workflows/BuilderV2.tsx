@@ -1053,7 +1053,7 @@ function WorkflowCopyV2({
 const savedDraft = z.object({
   id: workflowIdSchema,
   draft: v2DraftSchema,
-  positions: z.record(z.object({ x: z.number().finite(), y: z.number().finite() })),
+  positions: z.record(z.string(), z.object({ x: z.number().finite(), y: z.number().finite() })),
 });
 
 function loadDraft(storageKey: string) {

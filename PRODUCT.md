@@ -16,12 +16,12 @@ Rulebook is a no-code builder for personal on-chain automations. Users choose a 
 
 ## Positioning
 
-Each workflow maps to an on-chain program signed by the user. A wallet-owned Agent (an ERC-1967 proxy with owner-only opt-in UUPS upgrades) on Reactive Lasna evaluates incoming events and timer ticks across supported origin chains. When conditions are satisfied, the Agent dispatches a callback to the user's Vault proxy on the chosen settlement chain (Unichain Sepolia or Base Sepolia). The Vault holds principal and enforces limits, caps, and weekly budgets before executing any swap or transfer. Only the wallet owner can opt in to factory-approved implementation upgrades; no admin key or indexer can unilaterally upgrade user contracts or move funds. The indexer reads chain activity across all configured chains to make execution evidence transparent and inspectable.
+Each workflow maps to an on-chain program signed by the user. A wallet-owned Agent, deployed as an ERC-1967 proxy, watches for events and timer ticks on Reactive. It dispatches a callback to the owner's Vault proxy on the selected settlement chain. The Vault holds principal, evaluates the final branch, and enforces per-run caps and weekly budgets before executing actions. Wallet owners choose whether to adopt factory-approved implementations for their proxies. The indexer tracks chain activity for run history and public proof.
 
 ## Operating Context
 
-- The hosted builder supports Testnet and Mainnet. Mainnet uses Reactive Mainnet with Unichain and Base settlement. Users fund their own setup, monitoring, execution, and trades.
-- The same wallet operates across Reactive Lasna (workflow configuration and event monitoring) and each supported funds chain (Unichain Sepolia and Base Sepolia for Vault principal and settlement, plus cross-chain origin triggers).
+- The hosted builder supports Testnet (Reactive Lasna, Unichain Sepolia, and Base Sepolia) and Mainnet (Reactive Mainnet, Unichain, and Base). Users fund their own setup, monitoring, execution, and trades.
+- Within each environment, the same wallet configures the Agent on Reactive and authorizes settlement on its Vaults. A supported trigger can watch an origin chain separately from the settlement chain.
 - Account setup resumes seamlessly when one contract already exists. Account and Vault views display watching credit, execution credit, and vault principal separately.
 - Execution proof tracks the origin event, Reactive evaluation, and destination settlement transaction. Public proofs can be shared and inspected without connecting a wallet.
 - Optional Telegram notifications deliver funding alerts, failure notices, inactivity warnings, and workflow updates directly to the user.
@@ -32,9 +32,10 @@ Each workflow maps to an on-chain program signed by the user. A wallet-owned Age
 - Each check can split execution into Yes and Otherwise paths, supporting up to 3 checks and 3 ordered actions per path (15 nodes total per program).
 - An AI-powered Rulewright drafting assistant helps translate natural language requirements into validated workflow drafts without bypassing explicit wallet approval.
 - Weekly spending budgets can be configured per asset (USDC and WETH) on the Vault, enforcing spending ceilings that reset every Monday at 00:00 UTC. [Weekly budgets runbook](docs/runbooks/weekly-budgets.md)
-- Users can inspect, pause, resume, edit, adjust budgets, archive workflows, and restore them without restarting execution. Run history remains available after archiving. Vault owners retain full custody and can withdraw principal while automations are paused.
+- Users can inspect, pause, resume, edit, adjust budgets, archive workflows, and restore them to the workflow list. Restored workflows keep their paused or completed status and their run history. Vault owners can withdraw principal while automations are paused.
 - The Marketplace enables owners to publish verified workflows from their Agent's on-chain program hash. Others can copy them into drafts that keep the published per-run caps, leave weekly budgets blank, and clear payout recipients.
 - Telegram integration provides background monitoring for low gas reserves, required check-ins, and execution outcomes. [Telegram notifications runbook](docs/runbooks/telegram-notifications.md)
+- Bookkeeper answers questions about the selected account and network using read-only tools. [Bookkeeper documentation](docs/assistant.md)
 
 ## Brand Commitments
 

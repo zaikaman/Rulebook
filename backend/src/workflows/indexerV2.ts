@@ -26,6 +26,7 @@ import {
   keccak256,
   TimeoutError,
   type Address,
+  type GetLogsReturnType,
   type PublicClient,
 } from 'viem';
 
@@ -34,6 +35,7 @@ import { workflowConfirmationDepth } from './finality.js';
 const ADDRESS_BATCH_SIZE = 50;
 const ACCOUNT_PAGE_SIZE = 1000;
 const IDLE_POLL_MS = 5_000;
+const QUEUE_HISTORY_IDLE_POLL_MS = 60_000;
 
 type OriginChain =
   | typeof LASNA_CHAIN_ID
@@ -58,9 +60,15 @@ const AGENT_FACTORY = workflowAgentFactoryV2Abi.filter(
 const VAULT_CREATED = workflowVaultFactoryV2Abi.filter(
   (item) => item.type === 'event' && item.name === 'VaultCreated',
 );
-const AGENT_EVENTS = workflowAgentV2Abi.filter(
-  (item) => item.type === 'event' && (item.name === 'Enabled' || item.name === 'Dispatched'),
+const QUEUE_EVENTS = workflowAgentV2Abi.filter(
+  (item) => item.type === 'event' && (item.name === 'Queued' || item.name === 'QueueDropped'),
 );
+const AGENT_EVENTS = [
+  ...workflowAgentV2Abi.filter(
+    (item) => item.type === 'event' && (item.name === 'Enabled' || item.name === 'Dispatched'),
+  ),
+  ...QUEUE_EVENTS,
+];
 const VAULT_EVENTS = workflowVaultV2Abi.filter(
   (item) => item.type === 'event' && (item.name === 'Outcome' || item.name === 'AgentRebound'),
 );
@@ -68,6 +76,27 @@ const INVENTORY_EVENTS = workflowVaultV2Abi.filter(
   (item) => item.type === 'event' && item.name === 'Authorized',
 );
 const telegramOutcomes = new Set([1, 3, 4, 6]);
+
+function postgresText(value: string): string {
+  return value.replaceAll('\u0000', '\uFFFD');
+}
+
+function queueEvent(
+  log: Pick<
+    GetLogsReturnType<undefined, typeof QUEUE_EVENTS, true, bigint, bigint>[number],
+    'address' | 'args' | 'eventName' | 'transactionHash' | 'blockNumber' | 'logIndex'
+  >,
+) {
+  return {
+    agent: log.address.toLowerCase(),
+    workflow_id: log.args.workflow,
+    run_id: log.args.runId,
+    kind: log.eventName === 'Queued' ? 'queued' : 'dropped',
+    transaction_hash: log.transactionHash,
+    block_number: Number(log.blockNumber),
+    log_index: log.logIndex,
+  };
+}
 
 function defaultMaxRange(chain: OriginChain): bigint {
   // Keep Base requests within the default fallback provider's log range.
@@ -199,9 +228,71 @@ export class WorkflowV2Indexer {
     await Promise.all([
       ...this.sources.map((source) => this.runSource(source)),
       ...this.sources
+        .filter((source) => isAutomationChain(source.chain))
+        .map((source) => this.runQueueHistory(source)),
+      ...this.sources
         .filter((source) => !isAutomationChain(source.chain))
         .map((source) => this.runInventorySource(source)),
     ]);
+  }
+
+  // Read queue events before the upgrade without resetting the live Activity or Telegram cursors.
+  private async runQueueHistory(source: ChainSource) {
+    while (!this.stopped) {
+      let waitMs = IDLE_POLL_MS;
+      try {
+        const result = await this.pollQueueHistory(source);
+        if (result === 'advanced') continue;
+        if (result === 'done') waitMs = QUEUE_HISTORY_IDLE_POLL_MS;
+      } catch (err) {
+        this.logger.error(
+          { err, chain: source.chain, deployment: this.deployment },
+          'Workflow queue history indexing failed',
+        );
+      }
+      await pause(waitMs, undefined, { signal: this.abort.signal }).catch(() => undefined);
+    }
+  }
+
+  private async pollQueueHistory(source: ChainSource) {
+    const { chain, client, startBlock } = source;
+    const { data, error } = await this.db
+      .from('workflow_v2_cursors')
+      .select('block_number,block_hash,queue_history_target,queue_history_block')
+      .match({ deployment: this.deployment, chain })
+      .maybeSingle();
+    if (error) throw error;
+    if (!data || data.queue_history_target === null) return 'done';
+    const target = BigInt(data.queue_history_target);
+    const cursor = BigInt(data.queue_history_block ?? startBlock - 1);
+    if (cursor >= target) return 'done';
+    const canonical = BigInt(data.block_number);
+    if (cursor >= canonical || !data.block_hash) return 'waiting';
+
+    const spanEnd = cursor + (this.rangeByChain.get(chain) ?? defaultMaxRange(chain));
+    const limit = canonical < target ? canonical : target;
+    const toBlock = spanEnd < limit ? spanEnd : limit;
+    const header = await client.getBlock({ blockNumber: toBlock });
+    const known = await this.knownAddresses(chain, []);
+    const logs = await this.fetchKnownLogs(source, known, QUEUE_EVENTS, cursor + 1n, toBlock);
+    const [end, tip] = await Promise.all([
+      client.getBlock({ blockNumber: toBlock }),
+      client.getBlock({ blockNumber: canonical }),
+    ]);
+    if (!header.hash || end.hash !== header.hash || tip.hash?.toLowerCase() !== data.block_hash)
+      return 'waiting';
+    const trusted = new Set<string>(known);
+    const applied = await this.db.rpc('workflow_v2_apply_queue_history_batch', {
+      p_deployment: this.deployment,
+      p_chain: chain,
+      p_canonical_block: data.block_number,
+      p_canonical_hash: data.block_hash,
+      p_expected_block: data.queue_history_block,
+      p_block: Number(toBlock),
+      p_events: logs.filter((log) => trusted.has(log.address.toLowerCase())).map(queueEvent),
+    });
+    if (applied.error) throw applied.error;
+    return applied.data === true ? 'advanced' : 'waiting';
   }
 
   // Replay independently so an inventory backfill never resets the activity or alert cursors.
@@ -425,8 +516,8 @@ export class WorkflowV2Indexer {
           workflow_id: a.workflow,
           program_hash: a.programHash,
           program,
-          title: a.title,
-          description: a.description,
+          title: postgresText(a.title),
+          description: postgresText(a.description),
           visible: true,
           block_number: Number(log.blockNumber),
           log_index: log.logIndex,
@@ -457,6 +548,7 @@ export class WorkflowV2Indexer {
     const activations = [];
     const runs = [];
     const outcomes = [];
+    const queueEvents = [];
     const cutoff = Date.now() - 24 * 60 * 60 * 1000;
     const blockHeaders = new Map<bigint, { time: number; hash: string | null }>();
     if (block) {
@@ -502,6 +594,10 @@ export class WorkflowV2Indexer {
         });
         continue;
       }
+      if (log.eventName === 'Queued' || log.eventName === 'QueueDropped') {
+        queueEvents.push(queueEvent(log));
+        continue;
+      }
       const row = {
         deployment: this.deployment,
         workflow_id: log.args.workflow,
@@ -513,7 +609,7 @@ export class WorkflowV2Indexer {
           chain: log.args.chain,
           agent: address,
           program_hash: log.args.programHash,
-          title: log.args.title,
+          title: postgresText(log.args.title),
           source_block: Number(log.blockNumber),
         });
       } else if (log.eventName === 'Dispatched') {
@@ -575,7 +671,16 @@ export class WorkflowV2Indexer {
       p_block: Number(toBlock),
       p_hash: cursorHash,
       p_time: this.stageTelegram && cursorHeader ? new Date(cursorHeader.time).toISOString() : null,
-      p_events: { accounts, listings, unpublished, rebinds, activations, runs, outcomes },
+      p_events: {
+        accounts,
+        listings,
+        unpublished,
+        rebinds,
+        activations,
+        runs,
+        outcomes,
+        queue_events: queueEvents,
+      },
     });
     if (applied.error) throw applied.error;
     return { caughtUp: applied.data !== true || toBlock >= head };
@@ -614,7 +719,8 @@ export class WorkflowV2Indexer {
   }
 
   private async fetchKnownLogs<
-    Events extends typeof AGENT_EVENTS | typeof VAULT_EVENTS | typeof INVENTORY_EVENTS,
+    Events extends
+      typeof AGENT_EVENTS | typeof QUEUE_EVENTS | typeof VAULT_EVENTS | typeof INVENTORY_EVENTS,
   >(
     source: ChainSource,
     known: readonly Address[],

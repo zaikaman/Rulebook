@@ -142,7 +142,9 @@ export function RecentVerifiedRuns() {
                     </span>
                   </div>
                   <p className="mt-1.5 font-mono text-xs tabular-nums text-neutral-400">
-                    {hopSummary || 'See transaction details'}
+                    {latency.clockSkewDetected
+                      ? 'Chain clocks disagree'
+                      : hopSummary || 'See transaction details'}
                   </p>
                 </div>
 

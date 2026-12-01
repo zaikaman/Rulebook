@@ -2,7 +2,10 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import { expect, test, type Page } from '@playwright/test';
 import {
+  LASNA_CHAIN_ID,
+  UNICHAIN_SEPOLIA_CHAIN_ID,
   emptyDraft,
+  getChain,
   rulewrightRequestSchema,
   workflowV2Action,
   workflowV2Unit,
@@ -167,6 +170,7 @@ test('judges can inspect the live demo account across workspace, proof, Rulewrig
   });
   await expect(page.getByText('Read-only demo')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Workflow health' })).toBeVisible();
+  await expect(page.getByText('0 payments waiting for budget · limit 8')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Weekly spending budget' })).toBeVisible();
   await expect(page.getByText('10 USDC').first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'Edit workflow' })).toHaveCount(0);
@@ -175,13 +179,57 @@ test('judges can inspect the live demo account across workspace, proof, Rulewrig
   await expect(page.getByRole('button', { name: 'Publish version' })).toHaveCount(0);
 
   // 3. Activity + Public proof.
+  const workflowId = new URL(page.url()).pathname.split('/').at(-1);
+  const reactiveHash = `0x${'3'.repeat(64)}`;
+  const originHash = `0x${'5'.repeat(64)}`;
+  await page.route(
+    (url) => url.pathname === '/v3/activity/queue',
+    async (route) => {
+      expect(new URL(route.request().url()).searchParams.get('workflow')).toBe(workflowId);
+      await route.fulfill({
+        json: {
+          events: [
+            {
+              workflowId,
+              settlementChain: UNICHAIN_SEPOLIA_CHAIN_ID,
+              title: 'Income sweep demo',
+              kind: 'dropped',
+              transaction: reactiveHash,
+              logIndex: 4,
+              origin: null,
+            },
+            {
+              workflowId,
+              settlementChain: UNICHAIN_SEPOLIA_CHAIN_ID,
+              title: 'Income sweep demo',
+              kind: 'queued',
+              transaction: reactiveHash,
+              logIndex: 3,
+              origin: { chain: UNICHAIN_SEPOLIA_CHAIN_ID, transaction: originHash },
+            },
+          ],
+          nextCursor: null,
+          previousCursor: null,
+        },
+      });
+    },
+  );
   await page.locator('main').getByRole('link', { name: 'Activity', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Workflow activity' })).toBeVisible({
     timeout: 15_000,
   });
-  await expect(
-    page.getByRole('listitem').getByRole('link', { name: 'Income sweep demo' }),
-  ).toBeVisible();
+  const queue = page.getByRole('region', { name: 'Sweep queue activity' });
+  const drop = queue.getByRole('listitem').filter({ hasText: 'Queue full · no retry scheduled' });
+  await expect(drop.getByRole('link', { name: /Reactive transaction/ })).toHaveAttribute(
+    'href',
+    `${getChain(LASNA_CHAIN_ID).explorerUrl}/tx/${reactiveHash}`,
+  );
+  await expect(drop.getByRole('link', { name: /Origin payment/ })).toHaveCount(0);
+  const queued = queue.getByRole('listitem').filter({ hasText: 'Queued for budget' });
+  await expect(queued.getByRole('link', { name: /Origin payment/ })).toHaveAttribute(
+    'href',
+    `${getChain(UNICHAIN_SEPOLIA_CHAIN_ID).explorerUrl}/tx/${originHash}`,
+  );
   await page.getByRole('link', { name: 'Public proof' }).click();
   await expect(page.getByRole('heading', { name: 'Workflow run proof' })).toBeVisible({
     timeout: 15_000,

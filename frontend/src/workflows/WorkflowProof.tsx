@@ -27,7 +27,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { formatEther, zeroHash, type Hex } from 'viem';
+import { formatEther, formatUnits, zeroHash, type Hex } from 'viem';
 
 import { ErrorState } from '@/components/ErrorState';
 import { MainnetUnavailableCallout } from '@/components/MainnetUnavailableCallout';
@@ -36,10 +36,20 @@ import { CopyButton } from '@/components/chrome/CopyButton';
 import { EmptyState } from '@/components/chrome/EmptyState';
 import { PageHeading } from '@/components/chrome/PageHeading';
 import { LoadingRegion, Skeleton } from '@/components/chrome/Skeleton';
+import { featuredIncomeSweepRun, smallerIncomeSweepRun } from '@/lib/featuredIncomeSweep';
 import { useNetworkMode, withNetworkQuery } from '@/lib/networkMode';
 import { useDemoMode } from '@/lib/demoMode';
 import { appRoutes } from '@/lib/routes';
-import { Badge, Button, Panel, PanelBody, PanelHeader, PanelHeading } from '@/ui';
+import {
+  Badge,
+  Button,
+  FactList,
+  Panel,
+  PanelBody,
+  PanelHeader,
+  PanelHeading,
+  Toolbar,
+} from '@/ui';
 import { LatencyBar, RunProofPanel } from '@/ui';
 import { v2ApiBase } from './listingV2';
 import {
@@ -49,40 +59,34 @@ import {
   type StageReceiptTelemetry,
 } from './proofTiming';
 import { recentVerifiedRunsQuery } from './recentRuns';
+import { readProofPayout } from './proofPayout';
 
-function proofGuideFor(automationName: string) {
-  const decisionTitle =
-    automationName === 'Reactive Mainnet' ? 'Reactive Mainnet decision' : 'Lasna decision';
-  return [
-    {
-      icon: Pulse01Icon,
-      title: 'Origin event',
-      copy: 'The trigger that started the run, or an internal schedule when no external transaction exists.',
-    },
-    {
-      icon: FlashIcon,
-      title: decisionTitle,
-      copy: 'The agent evaluation that selected the path and recorded the outcome.',
-    },
-    {
-      icon: Wallet01Icon,
-      title: 'Settlement',
-      copy: 'The vault transaction that carried out the approved action, once it settles.',
-    },
-  ] as const;
-}
+const proofGuide = [
+  {
+    icon: Pulse01Icon,
+    title: 'Origin event',
+    copy: 'The trigger that started the run, or an internal schedule when no external transaction exists.',
+  },
+  {
+    icon: FlashIcon,
+    title: 'Reactive dispatch',
+    copy: 'The Agent requests a callback on the settlement network.',
+  },
+  {
+    icon: Wallet01Icon,
+    title: 'Settlement',
+    copy: 'The Vault evaluates the final branch and settles the approved action.',
+  },
+] as const;
 
 export function WorkflowProofLookup() {
-  const { mode, automationName, isMainnet, isDeploymentConfigured } = useNetworkMode();
+  const { mode, isMainnet, isDeploymentConfigured } = useNetworkMode();
   const { featuredRuns, demoAvailable, isDemoMode, connectedOwner, enterDemoMode } = useDemoMode();
   const inputId = useId();
   const navigate = useNavigate();
   const [input, setInput] = useState('');
   const [invalid, setInvalid] = useState(false);
   const unavailableMainnet = isMainnet && !isDeploymentConfigured;
-  const decisionLabel =
-    automationName === 'Reactive Mainnet' ? 'Reactive Mainnet decision' : 'Lasna decision';
-  const proofGuide = proofGuideFor(automationName);
   const recentRuns = useQuery(
     recentVerifiedRunsQuery(mode, isMainnet ? 12 : 5, isDeploymentConfigured),
   );
@@ -91,19 +95,9 @@ export function WorkflowProofLookup() {
     queries: runs.flatMap((run) => {
       const runMode = networkModeForChain(run.chain);
       const automationChain = automationChainFor(runMode);
-      const hasOriginTx = Boolean(run.originTransaction && run.originTransaction !== zeroHash);
-      const startChain = hasOriginTx
-        ? run.originChain > 0
-          ? run.originChain
-          : 0
-        : automationChain;
-      const startHash = hasOriginTx
-        ? run.originChain > 0
-          ? run.originTransaction
-          : null
-        : run.lasnaTransaction;
       return [
-        proofStageTelemetryQuery(startChain, startHash),
+        proofStageTelemetryQuery(run.originChain, run.originTransaction),
+        proofStageTelemetryQuery(automationChain, run.lasnaTransaction),
         proofStageTelemetryQuery(run.chain, run.destinationTransaction),
       ];
     }),
@@ -112,14 +106,13 @@ export function WorkflowProofLookup() {
     const runMode = networkModeForChain(run.chain);
     const automationChain = automationChainFor(runMode);
     const hasOriginTx = Boolean(run.originTransaction && run.originTransaction !== zeroHash);
-    const startQuery = runTimingQueries[index * 2];
-    const settlementQuery = runTimingQueries[index * 2 + 1];
-    const startTimestamp = startQuery?.data?.timestamp ?? null;
-    const settlementTimestamp = settlementQuery?.data?.timestamp ?? null;
+    const origin = runTimingQueries[index * 3];
+    const dispatch = runTimingQueries[index * 3 + 1];
+    const settlement = runTimingQueries[index * 3 + 2];
     const latency = computeProofLatency({
-      originTimestamp: hasOriginTx ? startTimestamp : null,
-      decisionTimestamp: hasOriginTx ? null : startTimestamp,
-      settlementTimestamp,
+      originTimestamp: origin?.data?.timestamp ?? null,
+      decisionTimestamp: dispatch?.data?.timestamp ?? null,
+      settlementTimestamp: settlement?.data?.timestamp ?? null,
       hasOriginTx,
       hasSettlementTx: Boolean(
         run.destinationTransaction && run.destinationTransaction !== zeroHash,
@@ -127,7 +120,9 @@ export function WorkflowProofLookup() {
       decisionShortName:
         automationChain === REACTIVE_MAINNET_CHAIN_ID ? 'Reactive Mainnet' : 'Lasna',
     });
-    const latencyLoading = Boolean(startQuery?.isFetching || settlementQuery?.isFetching);
+    const latencyLoading = Boolean(
+      origin?.isFetching || dispatch?.isFetching || settlement?.isFetching,
+    );
     return {
       id: run.id,
       to: withNetworkQuery(`${appRoutes.runs}/${run.id}`, runMode, true),
@@ -136,7 +131,7 @@ export function WorkflowProofLookup() {
       settlementChain: run.chain,
       path: run.path,
       status: run.status,
-      latencyLabel: latency.formattedTotal,
+      latencyLabel: latency.clockSkewDetected ? 'Chain clocks disagree' : latency.formattedTotal,
       latencyLoading: latencyLoading && !latency.formattedTotal,
     };
   });
@@ -145,7 +140,7 @@ export function WorkflowProofLookup() {
     <section className="app-page">
       <PageHeading
         title="Workflow proof"
-        description={`Look up a run to verify its origin, the ${decisionLabel}, and settlement.`}
+        description="Look up a run to verify its origin, Reactive dispatch, and settlement."
       />
 
       {unavailableMainnet && <MainnetUnavailableCallout context="Workflow proof" />}
@@ -342,7 +337,7 @@ export function WorkflowProof() {
   const unavailableMainnet = isMainnet && !isDeploymentConfigured;
   const proof = useQuery({
     queryKey: ['workflow-v2', 'run-proof', mode, id.data],
-    enabled: id.success && !unavailableMainnet,
+    enabled: id.success,
     queryFn: async ({ signal }) => {
       const response = await fetch(`${v2ApiBase}/v3/runs/${id.data}?network=${mode}`, { signal });
       if (response.status === 404) return null;
@@ -388,7 +383,7 @@ export function WorkflowProof() {
         }
       />
 
-      {unavailableMainnet ? (
+      {unavailableMainnet && proof.data === null ? (
         <MainnetUnavailableCallout context="Workflow proof" />
       ) : !id.success ? (
         <ErrorState message="This run ID is invalid.">
@@ -435,13 +430,11 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
   const provisionalExpiry =
     run.status === 'expired' && (run.outcomeUnconfirmed || !run.destinationTransaction);
   const automationChain = automationChainFor(runMode);
+  const featured = runMode === 'mainnet' && run.id === featuredIncomeSweepRun;
   const steps = [
     { label: 'Origin event', chain: run.originChain, hash: run.originTransaction },
     {
-      label:
-        automationChain === REACTIVE_MAINNET_CHAIN_ID
-          ? 'Reactive Mainnet decision'
-          : 'Lasna decision',
+      label: 'Reactive dispatch',
       chain: automationChain,
       hash: run.lasnaTransaction,
     },
@@ -457,6 +450,11 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
   const telemetryQueries = useQueries({
     queries: steps.map((step) => proofStageTelemetryQuery(step.chain, step.hash)),
   });
+  const payout = readProofPayout(
+    run,
+    telemetryQueries[2]?.data?.logs,
+    telemetryQueries[0]?.data?.logs,
+  );
   const hasOriginTx = Boolean(run.originTransaction && run.originTransaction !== zeroHash);
   const hasSettlementTx = Boolean(
     run.destinationTransaction && run.destinationTransaction !== zeroHash,
@@ -491,9 +489,8 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
       : totalLabel === 'Pending settlement'
         ? 'info'
         : 'neutral';
-  const latencyCaption = latency.clockSkewDetected
-    ? 'Cross-chain block clocks disagree. Timing is approximate.'
-    : !telemetryPending && !latency.hasAnyTiming && recorded > 0
+  const latencyCaption =
+    !telemetryPending && !latency.hasAnyTiming && recorded > 0
       ? 'Block timestamps unavailable from RPC.'
       : null;
 
@@ -549,6 +546,29 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
             </div>
           </dl>
 
+          {payout && (payout.incomingAmount !== undefined || payout.payouts.length > 0) && (
+            <FactList
+              items={[
+                ...(payout.incomingAmount !== undefined
+                  ? [
+                      {
+                        term: 'Incoming payment',
+                        value: `${formatUnits(payout.incomingAmount, 6)} USDC`,
+                      },
+                    ]
+                  : []),
+                ...payout.payouts.flatMap(({ index, amount, recipient }) => [
+                  {
+                    term:
+                      payout.payouts.length === 1 ? 'Actual payout' : `Step ${index + 1} payout`,
+                    value: `${formatUnits(amount, 6)} USDC`,
+                  },
+                  { term: 'Recipient', value: <code className="break-all">{recipient}</code> },
+                ]),
+              ]}
+            />
+          )}
+
           <div className="rb-proof-identifiers">
             <div className="rb-proof-identifier">
               <span>Run ID</span>
@@ -572,13 +592,34 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
             <CopyButton label="proof link" value={proofUrl} />
             <span>Share proof link</span>
           </div>
-          <Link
-            className="app-link"
-            to={withNetworkQuery(`${appRoutes.activity}?run=${run.id}`, runMode)}
-          >
-            Open run in Activity
-            <HugeiconsIcon icon={ArrowRight01Icon} size={14} aria-hidden="true" />
-          </Link>
+          {featured ? (
+            <Toolbar>
+              <Link
+                className="app-button app-button--primary"
+                to={withNetworkQuery(
+                  `${appRoutes.newWorkflow}?recipe=income-sweep`,
+                  'testnet',
+                  true,
+                )}
+              >
+                Try the income sweep
+              </Link>
+              <Link
+                className="app-link"
+                to={withNetworkQuery(`${appRoutes.runs}/${smallerIncomeSweepRun}`, 'testnet', true)}
+              >
+                See the second branch on Testnet
+              </Link>
+            </Toolbar>
+          ) : (
+            <Link
+              className="app-link"
+              to={withNetworkQuery(`${appRoutes.activity}?run=${run.id}`, runMode)}
+            >
+              Open run in Activity
+              <HugeiconsIcon icon={ArrowRight01Icon} size={14} aria-hidden="true" />
+            </Link>
+          )}
         </footer>
       </section>
 
@@ -589,20 +630,27 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
               Proof trail
             </h2>
             <p className="rb-panel-copy">
-              Follow the run from its trigger to the vault action that settled it.
+              Reactive requests a callback. The Vault evaluates the final branch and settles the
+              action.
             </p>
           </div>
           <span className="rb-chip rb-chip--plain">{recorded} / 3 recorded</span>
         </header>
 
-        <LatencyBar
-          title="Cross-chain timing"
-          totalLabel={totalLabel}
-          totalTone={totalTone}
-          loading={telemetryPending && !latency.isComplete}
-          hops={latency.hops.map(({ formatted, ...hop }) => ({ ...hop, value: formatted }))}
-          caption={latencyCaption}
-        />
+        {latency.clockSkewDetected ? (
+          <PanelBody>
+            <p className="app-copy">Chain clocks disagree</p>
+          </PanelBody>
+        ) : (
+          <LatencyBar
+            title="Cross-chain timing"
+            totalLabel={totalLabel}
+            totalTone={totalTone}
+            loading={telemetryPending && !latency.isComplete}
+            hops={latency.hops.map(({ formatted, ...hop }) => ({ ...hop, value: formatted }))}
+            caption={latencyCaption}
+          />
+        )}
 
         <ol className="rb-proof-stages" aria-label="Run transactions">
           {steps.map(({ label, chain, hash }, index) => {

@@ -183,7 +183,7 @@ export async function generateRulewrightDraft(
       return { type: 'error', message: 'Rulewright could not reach Gemini. Try again shortly.' };
     }
     const { choices } = providerEnvelope.parse(await response.json());
-    patch = patchSchema.parse(JSON.parse(choices[0].message.content));
+    patch = patchSchema.parse(JSON.parse(choices[0]!.message.content));
   } catch (cause) {
     if (!signal.aborted) {
       logger?.warn(

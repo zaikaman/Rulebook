@@ -5,7 +5,7 @@ import {
   type SupportedChainId,
 } from '@rulebook/shared';
 import { queryOptions } from '@tanstack/react-query';
-import { zeroHash, type Hex } from 'viem';
+import { zeroHash, type Hex, type TransactionReceipt } from 'viem';
 
 import { workflowClient } from './chainV2.js';
 
@@ -13,6 +13,7 @@ export interface StageReceiptTelemetry {
   readonly executionGas: bigint | null;
   readonly blockNumber: bigint | null;
   readonly timestamp: number | null;
+  readonly logs: TransactionReceipt['logs'];
 }
 
 export async function readProofStageTelemetry(
@@ -38,7 +39,7 @@ export async function readProofStageTelemetry(
       // Non-fatal: keep receipt gas even when block header lookup fails.
     }
   }
-  return { executionGas, blockNumber, timestamp };
+  return { executionGas, blockNumber, timestamp, logs: receipt.logs ?? [] };
 }
 
 export function proofStageTelemetryQuery(chain: number, hash: Hex | null | undefined) {
@@ -110,8 +111,6 @@ export interface ComputeProofLatencyInput {
   readonly decisionShortName: string;
 }
 
-const MAX_TOLERATED_CLOCK_SKEW_SECONDS = 3;
-
 function computeDelta(
   from: number | null,
   to: number | null,
@@ -119,7 +118,6 @@ function computeDelta(
   if (from === null || to === null) return { seconds: null, skewed: false };
   const diff = to - from;
   if (diff >= 0) return { seconds: diff, skewed: false };
-  if (diff >= -MAX_TOLERATED_CLOCK_SKEW_SECONDS) return { seconds: 0, skewed: true };
   return { seconds: null, skewed: true };
 }
 
@@ -168,6 +166,17 @@ export function computeProofLatency({
     ? computeDelta(originTimestamp, settlementTimestamp)
     : computeDelta(decisionTimestamp, settlementTimestamp);
   if (totalDelta.skewed) clockSkewDetected = true;
+
+  if (clockSkewDetected) {
+    return {
+      hops: [],
+      totalSeconds: null,
+      formattedTotal: null,
+      clockSkewDetected,
+      hasAnyTiming: false,
+      isComplete: false,
+    };
+  }
 
   const totalSeconds = hasSettlementTx ? totalDelta.seconds : null;
   const formattedTotal =

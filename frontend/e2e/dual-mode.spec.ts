@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { workflowV2RecentRunsResponseSchema } from '@rulebook/shared';
 
 import { FIXTURE_FRONTEND_URL } from './fixtureConfig';
 
@@ -100,9 +102,32 @@ test('?network= query parameter scopes the session without mutating localStorage
     'mainnet',
   );
   await page.goto(appUrl);
+  await page.route(
+    (url) =>
+      url.pathname ===
+      '/v3/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca',
+    async (route) => {
+      const record = readFileSync(
+        new URL('../../deployments/workflows-v2-mainnet-proofs.json', import.meta.url),
+        'utf8',
+      );
+      const { runs } = workflowV2RecentRunsResponseSchema.parse(JSON.parse(record));
+      await route.fulfill({ json: runs.find((run) => route.request().url().includes(run.id)) });
+    },
+  );
   await page.getByRole('link', { name: 'Inspect live demo' }).click();
-  await expect(page).toHaveURL(/\/workflows\?network=testnet$/);
+  await expect(page).toHaveURL(
+    /\/runs\/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca\?network=mainnet$/,
+  );
+  await expect(
+    page.getByRole('link', { name: 'See the second branch on Testnet' }),
+  ).toHaveAttribute(
+    'href',
+    /\/runs\/0xfa496fb75cc35521f8bdc9baf81a48ec3553d8a2c60202d889fea014d603f0de\?network=testnet$/,
+  );
   await page.reload();
+  await page.getByRole('link', { name: 'Try the income sweep' }).click();
+  await expect(page).toHaveURL(/\/workflows\/new\?recipe=income-sweep&network=testnet$/);
   await expect(page.getByTestId('network-mode-testnet')).toHaveAttribute('aria-pressed', 'true');
 
   expect(pageErrors).toEqual([]);

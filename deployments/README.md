@@ -24,7 +24,7 @@ The backend, frontend, and release job use separate Testnet and Mainnet deployme
 - **Testnet** covers Reactive Lasna, Unichain Sepolia, and Base Sepolia. [Factories](./workflows-v2.json) · [Smoke receipts](./workflows-v2-smoke.json)
 - **Mainnet** covers Reactive Mainnet, Unichain, and Base. [Factories](./workflows-v2-mainnet.json) · [Smoke receipts](./workflows-v2-mainnet-smoke.json) · [Published run proofs](./workflows-v2-mainnet-proofs.json)
 
-CI checks both factory records against compiled artifacts and requires the Base factory in each environment. The deployment job also checks the live contracts. Use `npm run verify:evidence` to recheck the Mainnet receipts.
+CI checks both factory records against compiled artifacts and requires the Base factory in each environment. The deployment job also checks the live contracts. Use `npm run verify:evidence` to recheck the recorded Mainnet and Testnet runs through public RPCs.
 
 The November 28 Testnet smoke runner exited with code `1`. The published evidence was reconciled from the on-chain receipts. The exit code records the runner process, and the receipt status records each transaction outcome.
 
@@ -35,12 +35,22 @@ The November 28 Testnet smoke runner exited with code `1`. The published evidenc
 2. Run `node scripts/deploy-workflows-v2.mjs --check --stage --require-artifacts --base`. The strict
    check verifies the factory and implementation configuration and bytecode, including the Agent
    React and feedback modules and the Vault settlement module.
-3. Run `npx tsx scripts/smoke-workflows-v2.ts --stage --chains all`. Set `SMOKE_PAYER_PRIVATE_KEY`
+3. Build the shared package with `npm run build -w packages/shared`, then run
+   `npx tsx scripts/smoke-workflows-v2.ts --stage --chains all`. Set `SMOKE_PAYER_PRIVATE_KEY`
    to a second wallet with gas and at least 1.80 USDC on each settlement chain. The smoke script
    writes `workflows-v2-smoke.pending.json`.
 4. Promote with `npm run deploy:workflows -- --promote-stage` after the staged checks pass.
    Include the updated records in the coordinated application release. Keep activations disabled
    during a factory cutover until the app and indexer use the verified records.
+
+## Deploy and verify a mainnet candidate
+
+Use a dedicated `MAINNET_DEPLOYER_PRIVATE_KEY` with native gas on Reactive Mainnet, Unichain, and Base. The live smoke uses real funds and a separate payer configured with `MAINNET_SMOKE_PAYER_PRIVATE_KEY`. See the smoke script for the funding requirements. [Live smoke script](../scripts/smoke-workflows-v2.ts)
+
+1. Deploy the candidate with `npm run deploy:workflows:mainnet -- --stage --base`.
+2. Verify the staged record with `npm run check:deployments:mainnet -- --stage --require-artifacts --base`.
+3. Build the shared package with `npm run build -w packages/shared`. Run `npx tsx scripts/smoke-workflows-v2.ts --mainnet --confirm-mainnet --stage --chains all` to write `workflows-v2-mainnet-smoke.pending.json`.
+4. Promote the verified pair with `npm run deploy:workflows:mainnet -- --promote-stage`. Include the resulting factory and smoke records in the coordinated application release. [Production release](../docs/runbooks/production-release.md)
 
 ## Migrating wallets from the legacy deployment
 

@@ -13,13 +13,12 @@ export function readPageCursor<T extends z.ZodRawShape>(
   scope: string,
   allowLegacy = false,
 ) {
-  const cursor = shape
-    .extend({ scope: z.string().optional() })
-    .parse(JSON.parse(Buffer.from(value, 'base64url').toString('utf8')));
-  if (cursor.scope !== scope && !(allowLegacy && cursor.scope === undefined)) {
+  const payload = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+  const tokenScope = z.object({ scope: z.string().optional() }).parse(payload).scope;
+  if (tokenScope !== scope && !(allowLegacy && tokenScope === undefined)) {
     throw new Error('Cursor scope does not match.');
   }
-  return cursor;
+  return shape.parse(payload);
 }
 
 export function encodePageCursor(scope: string, position: object) {

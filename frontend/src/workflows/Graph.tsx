@@ -13,6 +13,8 @@ import {
   Handle,
   Position,
   ReactFlow,
+  useNodesInitialized,
+  useReactFlow,
   useViewport,
   type BuiltInEdge,
   type Dimensions,
@@ -21,7 +23,7 @@ import {
   type NodeProps,
   type XYPosition,
 } from '@xyflow/react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   branchPathKey,
   stepPathKey,
@@ -123,6 +125,22 @@ function ZoomReadout() {
   return <span className="workflow-canvas-zoom">{Math.round(zoom * 100)}%</span>;
 }
 
+function InitialMobileFit({ options }: { options: FitViewOptions }) {
+  const initialized = useNodesInitialized();
+  const { fitView } = useReactFlow<WorkflowNodeCard>();
+  const fitted = useRef(false);
+  useEffect(() => {
+    if (!initialized || fitted.current) return;
+    fitted.current = true;
+    void fitView({
+      ...options,
+      padding: { top: '6px', bottom: '42px', x: '16px' },
+      nodes: [{ id: 'trigger' }, { id: workflowRootKey }],
+    });
+  }, [fitView, initialized, options]);
+  return null;
+}
+
 function highlightedPath(nodes: CanvasDraft['nodes'], leaf: number | undefined) {
   const path = new Set<number>();
   if (leaf === undefined) return path;
@@ -163,6 +181,7 @@ export function WorkflowCanvas({
   canvasHint?: string;
 }) {
   const editable = Boolean(select);
+  const [focusStart] = useState(() => window.matchMedia('(max-width: 40rem)').matches);
   const [measurements, setMeasurements] = useState<Record<string, Dimensions>>({});
   const [dragPositions, setDragPositions] = useState<WorkflowNodePositions>({});
   const [activeNodeId, setActiveNodeId] = useState<string>();
@@ -358,8 +377,8 @@ export function WorkflowCanvas({
         nodes={positionedNodes}
         edges={edges}
         nodeTypes={nodeTypes}
-        fitView
-        fitViewOptions={fitViewOptions}
+        fitView={!focusStart}
+        fitViewOptions={focusStart ? undefined : fitViewOptions}
         minZoom={0.12}
         maxZoom={1.7}
         nodesDraggable={Boolean(onPositionsChange)}
@@ -403,6 +422,7 @@ export function WorkflowCanvas({
           }
         }}
       >
+        {focusStart && <InitialMobileFit options={fitViewOptions} />}
         <Background gap={20} size={1.35} color="var(--workflow-grid-dot)" />
         <Controls
           aria-label="Canvas zoom controls"

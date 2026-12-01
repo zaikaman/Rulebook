@@ -71,29 +71,33 @@ Amounts are in test USDC. Each proof opens without a wallet. The three explorer 
 
 ## Trace a receipt through the code
 
-1. **Origin.** In a payment receipt, find the USDC `Transfer` into the Vault. In a scheduled run, find the Lasna `Cron100` tick.
-2. **Reactive.** In the Lasna receipt, find `Dispatched` from the Agent proxy. Follow `react` into the delegated implementation. It matches the subscription and packs the origin chain, transaction, log index, and observation into a callback request. [Agent entry point](../contracts/src/workflow/v2/WorkflowAgentV2.sol) · [Reaction and dispatch](../contracts/src/workflow/v2/WorkflowAgentReactV2.sol)
-3. **Settlement.** In the destination receipt, find `Outcome` from the Vault and the token transfers for a confirmed payment or swap. The Vault authenticates the callback proxy and its Agent, checks the authorized program and expiry, and evaluates the path using the observation from Lasna. Spending caps and the weekly budget are enforced as part of settlement. The run ID in `Outcome` matches the one in `Dispatched`. [Vault entry point](../contracts/src/workflow/v2/WorkflowVaultV2.sol) · [Path evaluation and settlement](../contracts/src/workflow/v2/WorkflowVaultSettlementV2.sol)
+Run `npm run verify:evidence` from the repository root to check the recorded Mainnet and Testnet trails against public RPCs. You can also trace a run by hand using the three receipts. [Receipt verifier](../scripts/verify-evidence.mjs)
+
+1. **Origin.** In a payment receipt, find the USDC `Transfer` into the Vault. In a scheduled run, find the `Cron100` tick on Reactive Lasna or Reactive Mainnet.
+2. **Reactive.** In the Reactive receipt, find `Dispatched` from the Agent proxy. Follow `react` into the delegated implementation. It matches the subscription and packs the origin chain, transaction, log index, and observation into a callback request. [Agent entry point](../contracts/src/workflow/v2/WorkflowAgentV2.sol) · [Reaction and dispatch](../contracts/src/workflow/v2/WorkflowAgentReactV2.sol)
+3. **Settlement.** In the destination receipt, find `Outcome` from the Vault and the token transfers for a confirmed payment or swap. The Vault authenticates the callback proxy and its Agent, checks the authorized program and expiry, and evaluates the path using the dispatched observation. It enforces spending caps and the weekly budget. The run ID in `Outcome` matches the one in `Dispatched`. [Vault entry point](../contracts/src/workflow/v2/WorkflowVaultV2.sol) · [Path evaluation and settlement](../contracts/src/workflow/v2/WorkflowVaultSettlementV2.sol)
 
 The proof page numbers paths from one. The stored path index in the smoke record starts at zero, so stored path 1 appears as **Path 2** in Rulebook.
 
 ## Verified automated evidence
 
+See the verification table for the current Foundry, Vitest, and Playwright case counts. [Test suite totals](../README.md#verification)
+
 - **Contracts** — Foundry covers authorization, triggers, settlement, and weekly budget enforcement. The repository also has a separate mainnet fork suite. The coverage gate measures shipped `src` contracts and enforces 80% line and 50% branch overall, with additional per-contract thresholds. [Coverage summary](../contracts/.coverage-summary.json)
 - **Shared** — Vitest tests cover program encoding, validation, recipe generation, health derivation, and chain configuration.
 - **Backend** — Vitest tests cover workflow indexing, activity, proof reads, health, marketplace, Rulewright, Bookkeeper assistant, Telegram linking, and release deployment validation.
 - **Frontend** — Vitest and Playwright cover account onboarding, multichain setup, the builder, workflow archiving and restoration, execution activity, proof, Marketplace, Telegram notifications, Bookkeeper assistant, and offline recovery.
-- **Deployments** — [V2 deployment records](../deployments/workflows-v2.json) hold the factory addresses, start blocks, source commits, and bytecode hashes for Reactive Lasna, Unichain Sepolia, and Base Sepolia.
+- **Deployments** — The deployment records hold factory addresses, start blocks, source commits, and bytecode hashes for both network environments. [Testnet factories](../deployments/workflows-v2.json) · [Mainnet factories](../deployments/workflows-v2-mainnet.json)
 
 ## Submission checklist
 
-| Requirement                              | Result                                                                                                        |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Public source repository and MIT license | [Public GitHub repository](https://github.com/zaikaman/Rulebook) with the [MIT license](../LICENSE).          |
-| Active Workflow V2 factories             | [Mainnet addresses](../README.md#deployed-contracts) and [testnet records](../deployments/workflows-v2.json). |
-| Origin → Reactive → callback             | [Seven mainnet trails](#mainnet-income-sweep) and [six testnet trails](#complete-transaction-trails).         |
-| Hosted app                               | [rulebook-chi.vercel.app](https://rulebook-chi.vercel.app).                                                   |
-| Demo video under three minutes           | [90-second demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) and [transcript](demo/README.md).    |
+| Requirement                              | Result                                                                                                         |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Public source repository and MIT license | [Public GitHub repository](https://github.com/zaikaman/Rulebook) with the [MIT license](../LICENSE).           |
+| Active Workflow V2 factories             | [Mainnet addresses](../README.md#deployed-contracts) and [testnet records](../deployments/workflows-v2.json).  |
+| Origin → Reactive → callback             | [Seven mainnet trails](#mainnet-income-sweep) and [six testnet trails](#complete-transaction-trails).          |
+| Hosted app                               | [rulebook-chi.vercel.app](https://rulebook-chi.vercel.app).                                                    |
+| Demo video under three minutes           | [2:48 demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) and [written walkthrough](demo/README.md). |
 
 - [Hosted app](https://rulebook-chi.vercel.app)
 - [Public repository](https://github.com/zaikaman/Rulebook)

@@ -8,7 +8,7 @@ Build personal, wallet-authorized automations on a visual canvas without writing
 
 **Reactive Omni Buildathon · Set It and Forget It · November 5–December 5, 2026**
 
-[Try the testnet builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet) · [Watch the Buildathon demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) · [Follow the judge walkthrough](#judge-walkthrough) · [Deployed contracts](#deployed-contracts)
+[Inspect live demo](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet) · [Watch the Buildathon demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) · [Follow the judge walkthrough](#judge-walkthrough) · [Deployed contracts](#deployed-contracts)
 
 [![CI](https://github.com/zaikaman/Rulebook/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zaikaman/Rulebook/actions/workflows/ci.yml)
 
@@ -22,16 +22,15 @@ A separate payer sent **1.20 USDC** to a Rulebook Vault on Unichain Mainnet. Rea
 
 Match the origin transaction and log index to the Agent's `Dispatched` event, then match its run ID to the Vault's confirmed `Outcome`. The USDC `Transfer` in the callback receipt records the payout. Run ID `0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca`. [Deployed Agent](https://reactscan.net/address/0x68F69958dadd623D451aa7F0E3039a212Da3f275) · [Deployed Vault](https://uniscan.xyz/address/0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0) · [Full evidence record](docs/submission-evidence.md#mainnet-income-sweep)
 
-Run `npm run verify:evidence` after `npm ci` to recheck all seven published Mainnet runs through public RPCs without a wallet or API key. [Receipt verifier](#verify-the-mainnet-release-receipts)
+Run `npm run verify:evidence` after `npm ci` to recheck the seven published Mainnet runs and six recorded Testnet runs through public RPCs without a wallet or API key. [Receipt verifier](#verify-the-mainnet-and-testnet-receipts)
 
 ## Judge walkthrough
 
-Use the testnet builder and open the recorded runs without connecting a wallet. [Watch the demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) · [Written demo walkthrough](docs/demo/README.md)
+Start with the confirmed **1.20 USDC → 0.20 USDC** income sweep on Unichain Mainnet. From the proof, follow **Try the income sweep** to open the Testnet recipe or **See the second branch on Testnet** to compare the smaller payout. You can inspect receipts and try the simulator without a wallet. [Inspect live demo](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet) · [Video walkthrough](docs/demo/README.md)
 
 1. Choose **New workflow → Income sweep** on **Unichain Sepolia**. Set the minimum payment to **1 USDC** and the payout to **0.20 USDC**. Set the smaller payment threshold to **0.25 USDC** and its payout to **0.05 USDC**. Enter a recipient address you control and choose **Open in builder**. [Testnet builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet)
 2. Open **Test** in the builder inspector. Try **1.20 USDC** to see the **0.20 USDC** payout, **0.60 USDC** to see the **0.05 USDC** payout, and **0.10 USDC** to see the skip. Watch the canvas highlight the path for each payment. [Simulator](#test-this-workflow)
 3. Set a **1 USDC** weekly budget in **Workflow settings**. Open **Review workflow** and check the recipient, settlement network, **0.20 USDC** per-run cap, and weekly budget. [Approval review screenshot](docs/demo/stills/approval-review.webp)
-4. Compare the previews with two recorded testnet payouts. Each public run links the incoming payment, Reactive Lasna dispatch, and Vault outcome. [1.20 USDC run](https://rulebook-chi.vercel.app/runs/0xfde2a4ef2a2dbebae6417c14112ef7ab6626867c7da52fd50d784e71aac57309?network=testnet) · [0.60 USDC run](https://rulebook-chi.vercel.app/runs/0xfa496fb75cc35521f8bdc9baf81a48ec3553d8a2c60202d889fea014d603f0de?network=testnet)
 
 To run the sweep yourself, connect a wallet and follow the testnet funding and authorization guide. [Run your first income sweep](docs/workflows.md#run-your-first-income-sweep)
 
@@ -95,7 +94,7 @@ Set a fixed recipient and amount for an inactivity payout. Reactive watches for 
 
 ### Activity, public proof, and Telegram
 
-**Activity** shows run outcomes and **Run details** highlights the evaluated path on the canvas. **Workflow proof** shows recent verified runs and lets a reviewer look up a run without connecting a wallet. A public proof links its origin, Reactive dispatch, and Vault outcome. Receipt details include gas and timing when the underlying chain data is available. [Find a workflow proof](https://rulebook-chi.vercel.app/proof?network=testnet) · [Example public proof](https://rulebook-chi.vercel.app/runs/0xfde2a4ef2a2dbebae6417c14112ef7ab6626867c7da52fd50d784e71aac57309?network=testnet)
+**Activity** shows run outcomes and **Run details** highlights the evaluated path on the canvas. **Sweep queue activity** shows payments queued for budget and events dropped when the queue was full. **Workflow proof** lets anyone look up a run and follow its origin, Reactive dispatch, and Vault outcome without connecting a wallet. When receipt data is available, the proof shows gas costs, timing, and the actual payout and recipient for confirmed sends. [Find a workflow proof](https://rulebook-chi.vercel.app/proof?network=testnet) · [Workflow activity guide](docs/workflows.md)
 
 Pair Telegram in **Account & Vault** for private low-credit notices, workflow updates, and actions such as an inactivity check-in. Workflow updates have per-workflow delivery preferences. [Telegram guide](docs/runbooks/telegram-notifications.md)
 
@@ -198,22 +197,23 @@ npm ci
 npx playwright install chromium
 ```
 
-To configure the local app, see the [workflow guide](docs/workflows.md) and the [backend](backend/.env.example) and [frontend](frontend/.env.example) environment examples. After configuring them, build the shared package and start the app:
+Copy the backend and frontend `.env.example` files to `.env` in their respective directories. Configure Supabase service access in the backend and set `DATABASE_URL` or `SUPABASE_DB_URL` to apply migrations to your development database. Use matching deployment settings for the client and API. [Backend environment](backend/.env.example) · [Frontend environment](frontend/.env.example) · [Deployment configuration](docs/workflows.md#deploy-and-verify)
 
 ```sh
+npm run migrate -w backend
 npm run build -w packages/shared
 npm run dev
 ```
 
 ## Verification
 
-The standard suites list **659 test cases** as of December 1, 2026. The snapshot counts each Foundry fuzz or invariant test once. The separate Mainnet fork suite is excluded.
+The standard suites list **664 test cases** as of December 1, 2026. The snapshot counts each Foundry fuzz or invariant test once. The separate Mainnet fork suite is excluded.
 
 | Suite      | Cases | What it checks                                                                                                                                                            | Run from the repository root |
 | ---------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | Foundry    |   201 | Trigger dispatch, Vault authorization, replay protection, settlement, and weekly budgets. [Contract tests](contracts/test/)                                               | `npm test -w contracts`      |
-| Vitest     |   376 | 63 shared cases for recipes, simulation, and program encoding, 164 backend cases for indexing and proof reads, and 149 frontend cases for builder and workspace behavior. | `npm test`                   |
-| Playwright |    82 | Runs Chromium on a local Anvil setup for onboarding, building and simulating a workflow, and inspecting execution proof. [Browser tests](frontend/e2e/)                   | `npx playwright test`        |
+| Vitest     |   379 | 63 shared cases for recipes, simulation, and program encoding, 165 backend cases for indexing and proof reads, and 151 frontend cases for builder and workspace behavior. | `npm test`                   |
+| Playwright |    84 | Runs Chromium on a local Anvil setup for onboarding, building and simulating a workflow, and inspecting execution proof. [Browser tests](frontend/e2e/)                   | `npx playwright test`        |
 
 Run `npm run verify` for the full repository gate, including Solidity coverage. To focus on what judges see in the walkthrough, run the simulator and verification browser specs.
 
@@ -223,7 +223,7 @@ npx playwright test workflow-simulator-v2.spec.ts workflow-verification-v2.spec.
 
 Local integration tests exercise contract behavior with controlled event delivery. The explorer receipts document live execution on the listed networks. [CI workflow](.github/workflows/ci.yml) · [Coverage gates and automated evidence](docs/submission-evidence.md#verified-automated-evidence) · [Deployment guide](deployments/README.md)
 
-### Verify the mainnet release receipts
+### Verify the Mainnet and Testnet receipts
 
 After installing dependencies with `npm ci`, run this from the repository root.
 
@@ -231,7 +231,7 @@ After installing dependencies with `npm ci`, run this from the repository root.
 npm run verify:evidence
 ```
 
-The verifier reads public RPCs on Unichain, Base, and Reactive Mainnet. It checks for status `0x1` on every recorded receipt, including workflow authorization and cleanup, and matches each run's Agent `Dispatched` and Vault `Outcome` logs to the smoke record. It prints a pass/fail table and exits nonzero if a check fails. It needs no wallet or API key and sends no transactions. [Smoke record](deployments/workflows-v2-mainnet-smoke.json) · [Verifier source](scripts/verify-evidence.mjs)
+The verifier matches Agent dispatches and Vault outcomes to the recorded runs on Mainnet and Testnet. It checks the exact USDC transfer that triggered each sweep and the USDC payout to the configured recipient. For scheduled buys, it matches the input USDC and output WETH transfers to the Vault’s recorded step. The command needs no wallet or API key and sends no transactions. [Mainnet record](deployments/workflows-v2-mainnet-smoke.json) · [Testnet record](deployments/workflows-v2-smoke.json) · [Verifier source](scripts/verify-evidence.mjs)
 
 ### Verify the mainnet payout through public RPC
 

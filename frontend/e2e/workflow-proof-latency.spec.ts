@@ -1,9 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  getChain,
   LASNA_CHAIN_ID,
   UNICHAIN_SEPOLIA_CHAIN_ID,
+  workflowVaultV2Abi,
   type WorkflowV2RunProof,
 } from '@rulebook/shared';
+import {
+  encodeAbiParameters,
+  encodeEventTopics,
+  erc20Abi,
+  parseAbiParameters,
+  type Hex,
+} from 'viem';
 
 import { ANVIL_LASNA_RPC_URL, ANVIL_RPC_URL, FIXTURE_FRONTEND_URL } from './fixtureConfig';
 
@@ -18,16 +27,39 @@ const sampleRun: WorkflowV2RunProof = {
   originLogIndex: '7',
   lasnaTransaction: `0x${'d'.repeat(64)}`,
   destinationTransaction: `0x${'e'.repeat(64)}`,
+  vault: '0x0000000000000000000000000000000000000002',
   expiresAt: Math.floor(Date.now() / 1000) + 300,
   status: 'confirmed',
   path: 0,
   reason: null,
 };
 
+const vault = sampleRun.vault!;
+const payer = '0x0000000000000000000000000000000000000003';
+const recipient = '0x0000000000000000000000000000000000000004';
+
+function stepLog(address: Hex, runId: Hex, amount: bigint, account: Hex) {
+  return {
+    address,
+    logIndex: '0x0',
+    topics: encodeEventTopics({
+      abi: workflowVaultV2Abi,
+      eventName: 'Step',
+      args: { runId, index: 0 },
+    }),
+    data: encodeAbiParameters(parseAbiParameters('uint8,uint256,uint256,address'), [
+      1,
+      amount,
+      0n,
+      account,
+    ]),
+  };
+}
+
 async function stubRecentAndRunRoutes(
   page: Page,
   runs: readonly WorkflowV2RunProof[],
-  options: { readonly includeBlockTimestamps?: boolean } = {},
+  options: { readonly includeBlockTimestamps?: boolean; readonly clockSkew?: boolean } = {},
 ) {
   const includeBlockTimestamps = options.includeBlockTimestamps ?? true;
   await page.route(
@@ -46,7 +78,7 @@ async function stubRecentAndRunRoutes(
   }
 
   const t0 = `0x${(1_764_270_000).toString(16)}`;
-  const t1 = `0x${(1_764_270_001).toString(16)}`;
+  const t1 = `0x${(options.clockSkew ? 1_764_269_999 : 1_764_270_001).toString(16)}`;
   const t3 = `0x${(1_764_270_003).toString(16)}`;
   const blockByHash = new Map<string, { number: string; timestamp: string }>([
     [sampleRun.originTransaction, { number: '0x10', timestamp: t0 }],
@@ -73,6 +105,40 @@ async function stubRecentAndRunRoutes(
       if (rpc.method === 'eth_getTransactionReceipt') {
         const hash = String(rpc.params?.[0] ?? '').toLowerCase();
         const block = blockByHash.get(hash);
+        const logs =
+          hash === sampleRun.originTransaction
+            ? [
+                {
+                  address: getChain(UNICHAIN_SEPOLIA_CHAIN_ID).usdc,
+                  logIndex: '0x7',
+                  topics: encodeEventTopics({
+                    abi: erc20Abi,
+                    eventName: 'Transfer',
+                    args: { from: payer, to: vault },
+                  }),
+                  data: encodeAbiParameters(parseAbiParameters('uint256'), [1_200_000n]),
+                },
+              ]
+            : hash === sampleRun.destinationTransaction
+              ? [
+                  stepLog(payer, sampleRun.id, 999_000n, payer),
+                  stepLog(vault, `0x${'1'.repeat(64)}`, 888_000n, payer),
+                  stepLog(vault, sampleRun.id, 200_000n, recipient),
+                  {
+                    address: vault,
+                    logIndex: '0x3',
+                    topics: encodeEventTopics({
+                      abi: workflowVaultV2Abi,
+                      eventName: 'Observation',
+                      args: { runId: sampleRun.id },
+                    }),
+                    data: encodeAbiParameters(parseAbiParameters('uint256,address'), [
+                      1_200_000n,
+                      payer,
+                    ]),
+                  },
+                ]
+              : [];
         await route.fulfill({
           headers: { 'access-control-allow-origin': '*' },
           json: {
@@ -84,6 +150,7 @@ async function stubRecentAndRunRoutes(
               blockNumber: block?.number ?? '0x10',
               gasUsed: '0x5208',
               effectiveGasPrice: '0x3b9aca00',
+              logs,
             },
           },
         });
@@ -220,4 +287,25 @@ test('degrades cleanly when recent runs are empty or block timestamps are unavai
       .getByRole('list', { name: 'Run transactions' })
       .getByText('Transaction execution gas 0.000021 ETH'),
   ).toHaveCount(2);
+});
+
+test('reads the matching Vault payout and suppresses durations when a chain clock runs behind', async ({
+  page,
+}) => {
+  await stubRecentAndRunRoutes(page, [sampleRun], { clockSkew: true });
+  await page.goto(`${FIXTURE_FRONTEND_URL}/runs/${sampleRun.id}`);
+  const outcome = page.getByRole('region', { name: 'Run outcome' });
+  await expect(outcome.locator('dl > div').filter({ hasText: 'Incoming payment' })).toContainText(
+    '1.2 USDC',
+  );
+  await expect(outcome.locator('dl > div').filter({ hasText: 'Actual payout' })).toContainText(
+    '0.2 USDC',
+  );
+  await expect(outcome.locator('dl > div').filter({ hasText: 'Recipient' })).toContainText(
+    recipient,
+  );
+  await expect(outcome.getByText('Actual payout', { exact: true })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Reactive dispatch' })).toBeVisible();
+  await expect(page.getByText('Chain clocks disagree', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Cross-chain timing' })).toHaveCount(0);
 });

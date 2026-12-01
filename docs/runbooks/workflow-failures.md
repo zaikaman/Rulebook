@@ -30,6 +30,12 @@ Open **Workflow health** for the current state and **Activity → Public proof**
 
 **What to do.** If you have a transaction hash, check it and the Vault's outcome in the relevant chain explorer or through a healthy RPC endpoint before submitting again. Refresh the workflow after service returns. If Activity still lags, the operator should check the affected chain's RPC configuration, indexer logs, and whether its cursor advances after recovery. [Production release and recovery](production-release.md)
 
+## A sweep is queued or the queue is full
+
+**What you see.** A sweep that waits for budget can appear in **Sweep queue activity** before the Agent dispatches a callback. **Queue full · no retry scheduled** means the payment arrived when the Agent had no free queue slot. The payment stays in the Vault unless another action moves it.
+
+**What to do.** Check the live **Sweep queue** count and weekly budget in **Workflow health**. For a queued payment, check the original event and the eventual retry in Activity before moving funds. Raising the limit or waiting for the reset can release queued entries. An event rejected by the full queue has no scheduled retry. [Weekly budget recovery](weekly-budgets.md)
+
 ## A callback reverts
 
 **What you see.** If the Vault catches a settlement error, it rolls back the run's actions and records **Failed** or **Skipped** with a reason. If the entire callback transaction reverts, there is no Vault `Outcome` from that transaction. Activity can show **Pending**, then **Expired** once the deadline passes without an indexed outcome. Workflow health calls this **Last run unconfirmed**.
