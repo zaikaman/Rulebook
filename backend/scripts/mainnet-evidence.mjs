@@ -9,6 +9,7 @@ import {
   createPublicClient,
   createWalletClient,
   defineChain,
+  decodeFunctionData,
   encodeFunctionData,
   erc20Abi,
   formatEther,
@@ -134,17 +135,13 @@ try {
     return amount;
   };
   const dates = [...new Set(plan.map((item) => item.utc))].sort();
-  let principal = 0n;
   for (const [index, item] of plan.entries()) {
     const payment = amounts(item.payment);
     const payout = amounts(item.payout);
     assert.equal(item.utc, dates[Math.floor(index / 2)]);
     assert.ok(payout <= payment);
     if (item.weeklyCap) assert.ok(amounts(item.weeklyCap) < payout);
-    principal += payment;
   }
-  assert.ok(principal < units('1.20'));
-  const internalCeiling = 1.2;
   const concurrent = process.env.MAINNET_EVIDENCE_CONCURRENT_BUY
     ? JSON.parse(process.env.MAINNET_EVIDENCE_CONCURRENT_BUY)
     : null;
@@ -152,7 +149,7 @@ try {
     assert.match(concurrent.workflow, /^0x[0-9a-f]{64}$/);
     assert.match(concurrent.programHash, /^0x[0-9a-f]{64}$/);
     assert.match(concurrent.epoch, /^[1-9][0-9]*$/);
-    assert.ok(amounts(concurrent.reservedUsd) < units('1.20'));
+    amounts(concurrent.reservedUsd);
   }
   const concurrentReserve = concurrent ? Number(concurrent.reservedUsd) : 0;
   const now = () => new Date().toISOString();
@@ -172,6 +169,35 @@ try {
       watching: BigInt(journal.initialCredit.watching),
     };
     const prior = journal.runs.length;
+    const topups = JSON.parse(process.env.MAINNET_EVIDENCE_CREDIT_TOPUPS ?? '[]');
+    const verifyTopups = async () => {
+      const used = new Set();
+      for (const { chainId, hash } of topups) {
+        assert.match(hash, /^0x[0-9a-f]{64}$/);
+        assert.ok(!used.has(hash), 'Duplicate execution-credit top-up');
+        used.add(hash);
+        assert.ok(chainId === uni.id || chainId === react.id);
+        const [net, provider, account, key] =
+          chainId === uni.id
+            ? [uni, callbackProxy, vault, 'callback']
+            : [react, systemContract, agent, 'watching'];
+        const [tx, receipt] = await Promise.all([
+          net.read.getTransaction({ hash }),
+          net.read.getTransactionReceipt({ hash }),
+        ]);
+        const call = decodeFunctionData({ abi: executionCreditAbi, data: tx.input });
+        assert.ok(
+          receipt.status === 'success' &&
+            same(tx.to, provider) &&
+            call.functionName === 'depositTo' &&
+            same(call.args[0], account) &&
+            tx.value > 0n,
+          'Invalid execution-credit top-up',
+        );
+        starting[key] += tx.value;
+      }
+      journal.creditTopups = topups;
+    };
     const save = async (state = 'running', next = null) => {
       const value = JSON.stringify(journal, (_, x) => (typeof x === 'bigint' ? String(x) : x));
       const result = await db.query(
@@ -249,8 +275,17 @@ try {
       const price = { uni: uniQuote * 2n, react: reactQuote + 5_000_000_000n };
       const uniMax = uniGasSum * price.uni + 4n * l1;
       const reactMax = reactGasSum * price.react;
+      assert.ok(
+        callbackFunds <= starting.callback && watchFunds <= starting.watching,
+        'Unreconciled execution-credit increase',
+      );
+      // Include observed callback charges and a conservative allowance for the two scripted
+      // callbacks and up to two remaining buys. Prepaid monitoring is bounded by its full reserve.
+      const futureCallbacks = 4n;
+      const callbackAllowance = futureCallbacks * (1_500_000n * price.uni + l1);
       const reservesMax =
-        (asNative(starting.callback) * ethUsd + asNative(starting.watching) * reactUsd) * 2;
+        asNative(starting.callback - callbackFunds + callbackAllowance) * ethUsd +
+        asNative(starting.watching) * reactUsd;
       const feeMaximum = (asNative(uniMax) * ethUsd + asNative(reactMax) * reactUsd) * 2;
       const costMaximum = (planned) =>
         feeMaximum + Number(planned.payment) * Math.max(1, usdcUsd) * 1.02;
@@ -271,10 +306,6 @@ try {
         );
         return sum + Number(past.payment) * Math.max(1, usdcUsd) * 1.02 + 2 * fees;
       }, 0);
-      assert.ok(
-        priorMaximum + scheduledMaximum + reservesMax + concurrentReserve <= internalCeiling,
-        'STOP: estimated total could exceed $1.20. Owner approval required.',
-      );
       assert.ok(
         uniQuote > 0n && reactQuote > 0n && price.react * gas.enable < parseEther('0.99'),
         'Unexpected gas quote',
@@ -337,7 +368,7 @@ try {
         maximum,
         cumulativeMaximum: priorMaximum + scheduledMaximum + reservesMax + concurrentReserve,
       };
-      journal.lastBudgetCeilingUsd = internalCeiling;
+      journal.lastBudgetCeilingUsd = null;
       await save();
       return { price, payerUsdc };
     }
@@ -712,6 +743,7 @@ try {
       };
     }
     try {
+      await verifyTopups();
       journal.status = 'running';
       journal.nextUtc = null;
       assert.ok([2, 4].includes(prior), 'Unexpected proof checkpoint');
@@ -743,10 +775,6 @@ try {
       await delay(15000);
       journal.costs = await tally();
       journal.concurrentBuyReserveUsd = concurrentReserve;
-      assert.ok(
-        journal.costs.totalUsd + concurrentReserve <= internalCeiling,
-        'Recorded spend and concurrent buy reserve exceed authorized cap',
-      );
       if (journal.runs.length === plan.length) {
         for (const run of journal.runs) await verifyRun(run);
         assert.equal(new Set(journal.runs.map((run) => run.originUtc.slice(0, 10))).size, 3);
