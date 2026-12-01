@@ -26,6 +26,7 @@ import {
 } from 'viem';
 import {
   createWorkflowV2Recipe,
+  decodeWorkflowV2,
   encodeWorkflowV2,
   executionCreditAbi,
   getChain,
@@ -33,6 +34,7 @@ import {
   workflowAgentV2Abi,
   workflowVaultFactoryV2Abi,
   workflowVaultV2Abi,
+  workflowV2Trigger,
 } from '@rulebook/shared';
 
 const db = new Client({
@@ -143,6 +145,16 @@ try {
   }
   assert.ok(principal < units('1.20'));
   const internalCeiling = 1.2;
+  const concurrent = process.env.MAINNET_EVIDENCE_CONCURRENT_BUY
+    ? JSON.parse(process.env.MAINNET_EVIDENCE_CONCURRENT_BUY)
+    : null;
+  if (concurrent) {
+    assert.match(concurrent.workflow, /^0x[0-9a-f]{64}$/);
+    assert.match(concurrent.programHash, /^0x[0-9a-f]{64}$/);
+    assert.match(concurrent.epoch, /^[1-9][0-9]*$/);
+    assert.ok(amounts(concurrent.reservedUsd) < units('1.20'));
+  }
+  const concurrentReserve = concurrent ? Number(concurrent.reservedUsd) : 0;
   const now = () => new Date().toISOString();
   const today = now().slice(0, 10);
   const firstClaim = await db.query(
@@ -239,9 +251,13 @@ try {
       const reactMax = reactGasSum * price.react;
       const reservesMax =
         (asNative(starting.callback) * ethUsd + asNative(starting.watching) * reactUsd) * 2;
-      const maximum =
-        (asNative(uniMax) * ethUsd + asNative(reactMax) * reactUsd) * 2 +
-        Number(item.payment) * Math.max(1, usdcUsd) * 1.02;
+      const feeMaximum = (asNative(uniMax) * ethUsd + asNative(reactMax) * reactUsd) * 2;
+      const costMaximum = (planned) =>
+        feeMaximum + Number(planned.payment) * Math.max(1, usdcUsd) * 1.02;
+      const maximum = costMaximum(item);
+      const scheduledMaximum = concurrent
+        ? plan.slice(run.number - 1).reduce((sum, planned) => sum + costMaximum(planned), 0)
+        : maximum;
       const priorMaximum = journal.runs.reduce((sum, past) => {
         if (!past.transactions.origin?.paid) return sum;
         const fees = Object.values(past.transactions).reduce(
@@ -256,7 +272,7 @@ try {
         return sum + Number(past.payment) * Math.max(1, usdcUsd) * 1.02 + 2 * fees;
       }, 0);
       assert.ok(
-        priorMaximum + maximum + reservesMax <= internalCeiling,
+        priorMaximum + scheduledMaximum + reservesMax + concurrentReserve <= internalCeiling,
         'STOP: estimated total could exceed $1.20. Owner approval required.',
       );
       assert.ok(
@@ -287,7 +303,31 @@ try {
       const ids = await read(react, agent, workflowAgentV2Abi, 'workflowIds');
       for (const id of ids) {
         const entry = await read(react, agent, workflowAgentV2Abi, 'entries', [id]);
-        assert.equal(Number(entry[4]), 0, 'Another Agent workflow is active');
+        if (Number(entry[4]) === 0) continue;
+        assert.ok(
+          concurrent &&
+            id === concurrent.workflow &&
+            entry[0] === concurrent.programHash &&
+            entry[1] === BigInt(concurrent.epoch) &&
+            Number(entry[4]) === workflowV2Trigger.schedule &&
+            Number(entry[5]) === uni.id,
+          'Unexpected active Agent workflow',
+        );
+        const auth = await read(uni, vault, workflowVaultV2Abi, 'authorizations', [id]);
+        assert.ok(auth[0] === entry[0] && auth[1] === entry[1] && auth[3]);
+        const program = decodeWorkflowV2(
+          await read(react, agent, workflowAgentV2Abi, 'programs', [entry[0]]),
+        );
+        const activation = await uni.read.getBlock({ blockNumber: auth[2] });
+        assert.ok(program.interval > 0 && program.expires > activation.timestamp);
+        const maximumRuns =
+          1n + (program.expires - activation.timestamp) / BigInt(program.interval);
+        const principalMaximum =
+          (Number(maximumRuns * program.usdcCap) / 1_000_000) * Math.max(1, usdcUsd) * 1.02;
+        assert.ok(
+          principalMaximum <= concurrentReserve,
+          'Concurrent workflow principal exceeds its reserved budget',
+        );
       }
       run.estimate = {
         utc: now(),
@@ -295,7 +335,7 @@ try {
         reactUsd,
         usdcUsd,
         maximum,
-        cumulativeMaximum: priorMaximum + maximum + reservesMax,
+        cumulativeMaximum: priorMaximum + scheduledMaximum + reservesMax + concurrentReserve,
       };
       journal.lastBudgetCeilingUsd = internalCeiling;
       await save();
@@ -702,7 +742,11 @@ try {
 
       await delay(15000);
       journal.costs = await tally();
-      assert.ok(journal.costs.totalUsd <= internalCeiling, 'Recorded spend exceeds authorized cap');
+      journal.concurrentBuyReserveUsd = concurrentReserve;
+      assert.ok(
+        journal.costs.totalUsd + concurrentReserve <= internalCeiling,
+        'Recorded spend and concurrent buy reserve exceed authorized cap',
+      );
       if (journal.runs.length === plan.length) {
         for (const run of journal.runs) await verifyRun(run);
         assert.equal(new Set(journal.runs.map((run) => run.originUtc.slice(0, 10))).size, 3);
