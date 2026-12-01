@@ -20,8 +20,17 @@ describe('proofTiming', () => {
     expect(formatDurationSeconds(3665, { signed: true })).toBe('+1h 1m');
   });
 
-  it('formats UTC block timestamps and short hashes', () => {
-    expect(formatBlockTimestamp(1_764_270_000)).toBe('Nov 27, 19:00:00 UTC');
+  it('formats block timestamps in the local time zone and shortens hashes', () => {
+    const timestamp = 1_764_270_000;
+    const local = new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      second: '2-digit',
+      timeZoneName: 'short',
+    }).format(new Date(timestamp * 1_000));
+    expect(formatBlockTimestamp(timestamp)).toBe(local);
     const hash = `0x${'a'.repeat(32)}${'b'.repeat(32)}` as const;
     expect(shortHex(hash)).toBe('0xaaaaaaaa…bbbbbb');
   });

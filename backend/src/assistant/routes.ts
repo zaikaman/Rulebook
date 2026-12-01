@@ -3,6 +3,8 @@ import {
   assistantRequestSchema,
   assistantStreamEventSchema,
   networkModeSchema,
+  nextDailyReset,
+  timeZoneQuerySchema,
   txHashSchema,
   type AssistantStreamEvent,
 } from '@rulebook/shared';
@@ -207,7 +209,8 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: ServerDeps) 
           reply,
           429,
           'assistant_limit',
-          'The daily Bookkeeper limit has been reached. Try again tomorrow (UTC).',
+          'The daily Bookkeeper limit has been reached.',
+          String(nextDailyReset()),
         );
       if (admission.status === 'missing')
         return sendError(
@@ -250,6 +253,7 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: ServerDeps) 
             message: body.data.message,
             page: body.data.page,
             network: targetNetwork,
+            timeZone: timeZoneQuerySchema.parse(request.query ?? {}).timeZone,
             demo: admission.demo,
           },
           {

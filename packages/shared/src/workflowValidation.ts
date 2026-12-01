@@ -59,6 +59,7 @@ export function amountIssue(value: string | undefined, rules: AmountFieldRules) 
   const text = value?.trim() ?? '';
   if (!text) return rules.optional ? undefined : `Enter ${rules.noun}.`;
   if (!/^\d+(?:\.\d+)?$/.test(text)) {
+    if (rules.future) return 'Enter a valid date and time.';
     return rules.decimals === 0
       ? `Enter ${rules.noun} as a whole number.`
       : `Enter ${rules.noun} using digits and a decimal point.`;

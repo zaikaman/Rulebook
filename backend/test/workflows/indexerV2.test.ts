@@ -1,4 +1,5 @@
 import {
+  BASE_MAINNET_CHAIN_ID,
   BASE_SEPOLIA_CHAIN_ID,
   createWorkflowV2Recipe,
   encodeWorkflowV2,
@@ -12,7 +13,14 @@ import {
 } from '@rulebook/shared';
 import { createClient } from '@supabase/supabase-js';
 import type { FastifyBaseLogger } from 'fastify';
-import { keccak256, type Address, type Hex, type PublicClient } from 'viem';
+import {
+  BaseError,
+  HttpRequestError,
+  keccak256,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 
 import { WorkflowV2Indexer } from '../../src/workflows/indexerV2.js';
@@ -380,6 +388,61 @@ describe('WorkflowV2Indexer', () => {
       }
     }
   });
+
+  it.each([
+    { lane: 'factory', status: 429 },
+    { lane: 'accounts', status: 429 },
+    { lane: 'accounts', status: 503 },
+  ])(
+    'retries the same Base log span after $lane RPC failure ($status)',
+    async ({ lane, status }) => {
+      const { db, upserts } = createFakeDb({
+        cursors: { [BASE_MAINNET_CHAIN_ID]: 299 },
+        accounts: { [BASE_MAINNET_CHAIN_ID]: [addr(1), addr(2)] },
+      });
+      let rpcUnavailable = true;
+      const base = makeClient(2_000n, ({ address }) => {
+        if (rpcUnavailable && Array.isArray(address) === (lane === 'accounts')) {
+          throw new BaseError('Log read failed', {
+            cause: new HttpRequestError({ url: 'https://rpc.example', status }),
+          });
+        }
+        return [];
+      });
+      const other = makeClient(0n, () => []).client;
+      const indexer = new WorkflowV2Indexer(
+        db,
+        {
+          lasna: other,
+          unichain: other,
+          reactiveMainnet: other,
+          unichainMainnet: other,
+          baseMainnet: base.client,
+        },
+        { reactive: DEPLOYMENT.lasna, unichain: DEPLOYMENT.unichain, base: DEPLOYMENT.base },
+        silentLogger,
+      );
+      const span = { fromBlock: 300n, toBlock: 1299n };
+      await indexer.syncOnce();
+      expect(base.calls).toHaveLength(lane === 'factory' ? 1 : 2);
+      expect(base.calls.at(-1)).toMatchObject(span);
+      expect(upserts.filter(({ table }) => table === 'workflow_v2_cursors')).toEqual([]);
+
+      rpcUnavailable = false;
+      base.calls.length = 0;
+      await indexer.syncOnce();
+      expect(base.calls).toMatchObject([
+        { ...span, address: BASE_FACTORY },
+        { ...span, address: [addr(1), addr(2)] },
+      ]);
+      expect(upserts).toContainEqual(
+        expect.objectContaining({
+          table: 'workflow_v2_cursors',
+          rows: [expect.objectContaining({ chain: BASE_MAINNET_CHAIN_ID, block_number: 1299 })],
+        }),
+      );
+    },
+  );
 
   it('halves block ranges on RPC log errors and rewinds cursor when a reorg is detected', async () => {
     const deletes: string[] = [];

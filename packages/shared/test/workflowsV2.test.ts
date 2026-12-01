@@ -696,18 +696,18 @@ describe('V2 on-chain constraint mirroring', () => {
       ),
     ).toThrow(/same network as its settlement Vault/i);
 
-    const lowCredit = deriveWorkflowHealth({
+    const unpaidFees = deriveWorkflowHealth({
       active: true,
       readyToActivate: false,
       closed: false,
       program: baseLimitBuy,
-      executionCredit: { reserve: 0n, debt: 0n, threshold: 100n },
+      executionCredit: { reserve: 0n, debt: 1n, threshold: 100n },
       watchingCredit: null,
       budget: null,
       funding: null,
       lastRun: null,
     });
-    expect(lowCredit.summary).toContain('Base Sepolia');
+    expect(unpaidFees.summary).toContain('Base Sepolia');
   });
 
   it('keeps Lasna automation config free of funds-chain DEX and token addresses', () => {
@@ -851,7 +851,7 @@ describe('V2 on-chain constraint mirroring', () => {
       closed: false,
       program: mainnetBuy,
       executionCredit: { reserve: 10n ** 18n, debt: 0n, threshold: 100n },
-      watchingCredit: { reserve: 0n, debt: 0n, threshold: 100n },
+      watchingCredit: { reserve: 0n, debt: 1n, threshold: 100n },
       budget: null,
       funding: null,
       lastRun: null,

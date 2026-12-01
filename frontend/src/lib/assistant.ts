@@ -87,7 +87,10 @@ export async function streamAssistant(
   onEvent: (event: AssistantStreamEvent) => void,
   signal: AbortSignal,
 ) {
-  const response = await fetch(`${apiBaseUrl}/v2/assistant/chat`, {
+  const query = new URLSearchParams({
+    timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  const response = await fetch(`${apiBaseUrl}/v2/assistant/chat?${query}`, {
     method: 'POST',
     cache: 'no-store',
     signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),

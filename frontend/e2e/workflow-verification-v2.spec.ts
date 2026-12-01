@@ -267,7 +267,9 @@ for (const recipe of workflowV2Recipes) {
     await picker.getByRole('button', { name: recipe.title, exact: false }).click();
     for (const field of recipeFields[recipe.id]) {
       const value =
-        field === 'expiresAt' ? String(Math.floor(Date.now() / 1000) + 3600) : parameters[field];
+        field === 'expiresAt'
+          ? new Date(Date.now() + 86_400_000).toISOString().slice(0, 16)
+          : parameters[field];
       if (field === 'direction') {
         await settings.getByLabel('Alert when the price is').selectOption('falling');
       } else {

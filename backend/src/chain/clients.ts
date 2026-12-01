@@ -15,7 +15,11 @@ import {
   type PublicClient,
 } from 'viem';
 
-import type { AppConfig } from '../config.js';
+import {
+  BASE_MAINNET_DEFAULT_FALLBACK_RPC_URL,
+  BASE_MAINNET_DEFAULT_RPC_URL,
+  type AppConfig,
+} from '../config.js';
 
 /** Reactive Lasna, the automation network. */
 export const lasnaChain: Chain = defineChain({
@@ -78,7 +82,7 @@ export const baseMainnetChain: Chain = defineChain({
   id: BASE_MAINNET_CHAIN_ID,
   name: 'Base',
   nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-  rpcUrls: { default: { http: ['https://mainnet.base.org'] } },
+  rpcUrls: { default: { http: [BASE_MAINNET_DEFAULT_RPC_URL] } },
   blockExplorers: {
     default: { name: 'BaseScan', url: 'https://basescan.org' },
   },
@@ -98,16 +102,17 @@ function createResilientClient(
   chain: Chain,
   configuredUrl: string | undefined,
   defaultUrl: string,
+  retryCount = 1,
 ): PublicClient {
   const primary = configuredUrl ?? defaultUrl;
-  const httpOptions = { timeout: 8_000, retryCount: 1, retryDelay: 300 } as const;
+  const httpOptions = { timeout: 8_000, retryCount, retryDelay: 300 } as const;
   const transports =
     primary === defaultUrl
       ? [http(defaultUrl, httpOptions)]
       : [http(primary, httpOptions), http(defaultUrl, httpOptions)];
   return createPublicClient({
     chain: { ...chain, rpcUrls: { default: { http: [primary] } } },
-    transport: fallback(transports, { retryCount: 1 }),
+    transport: fallback(transports, { retryCount }),
   });
 }
 
@@ -140,8 +145,9 @@ export function createChainClients(config: AppConfig): ChainClients {
     ),
     baseMainnet: createResilientClient(
       baseMainnetChain,
-      config.BASE_MAINNET_RPC_URL,
-      'https://mainnet.base.org',
+      config.BASE_MAINNET_RPC_URL ?? BASE_MAINNET_DEFAULT_RPC_URL,
+      config.BASE_MAINNET_RPC_FALLBACK_URL ?? BASE_MAINNET_DEFAULT_FALLBACK_RPC_URL,
+      0,
     ),
   };
 }

@@ -61,6 +61,29 @@ export const payoutPreflight = z.object({
   block: epochSchema,
 });
 
+const payoutTimePrefix = 'The payout can happen from ';
+const payoutTimeSuffix = '. Open the workflow and choose Check in to clear it.';
+const payoutTimeFallback = 'the time shown in Rulebook';
+
+export function payoutDateEntity(message: string, deadline: number) {
+  const prefix = message.lastIndexOf(`\n${payoutTimePrefix}`);
+  if (prefix < 0) return undefined;
+  const offset = prefix + 1 + payoutTimePrefix.length;
+  const end = message.indexOf(payoutTimeSuffix, offset);
+  if (end < 0) return undefined;
+  const label = message.slice(offset, end);
+  // Previously queued alerts carry a UTC label. New alerts have a zone-neutral fallback.
+  if (label !== payoutTimeFallback && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/.test(label))
+    return undefined;
+  return {
+    type: 'date_time' as const,
+    offset,
+    length: label.length,
+    unix_time: deadline,
+    date_time_format: 'Dt',
+  };
+}
+
 async function payoutDeadline(
   client: PublicClient,
   vault: Address,
@@ -218,11 +241,10 @@ export class WorkflowTelegramAlerts {
     const tx = `${getChain(chain).explorerUrl}/tx/${row.transaction_hash}`;
     if (row.status === 6) {
       if (deadline * 1000 <= Date.now()) return null;
-      const at = new Date(deadline * 1000).toISOString().slice(0, 16).replace('T', ' ');
       return [
         'Rulebook · Inactivity payout warning',
         title,
-        `The payout can happen from ${at} UTC. Open the workflow and choose Check in to clear it.`,
+        `${payoutTimePrefix}${payoutTimeFallback}${payoutTimeSuffix}`,
         workflow,
       ].join('\n');
     }

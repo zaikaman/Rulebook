@@ -3,6 +3,7 @@
  * workflow program encoder, and the Rulewright protocol.
  */
 export * from './chains.js';
+export * from './time.js';
 export * from './schemas.js';
 export * from './telegram.js';
 export * from './workflows.js';

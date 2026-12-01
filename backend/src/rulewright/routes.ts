@@ -1,8 +1,10 @@
 import {
   addressSchema,
   networkModeSchema,
+  nextDailyReset,
   rulewrightJobIdSchema,
   rulewrightRequestSchema,
+  timeZoneQuerySchema,
   txHashSchema,
 } from '@rulebook/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -171,7 +173,11 @@ export function registerRulewrightRoutes(app: FastifyInstance, deps: ServerDeps)
           'rulewright_request',
           'Check the description and workflow details.',
         );
-      const admission = await route.service.enqueue(token, route.origin, body.data);
+      const { timeZone } = timeZoneQuerySchema.parse(request.query ?? {});
+      const admission = await route.service.enqueue(token, route.origin, {
+        ...body.data,
+        timeZone,
+      });
       switch (admission.status) {
         case 'unauthorized':
           return unauthorized(reply);
@@ -180,7 +186,8 @@ export function registerRulewrightRoutes(app: FastifyInstance, deps: ServerDeps)
             reply,
             429,
             'rulewright_limit',
-            'The daily Rulewright request limit has been reached. Try again tomorrow (UTC).',
+            'The daily Rulewright request limit has been reached.',
+            String(nextDailyReset()),
           );
         case 'busy':
           return sendError(reply, 503, 'rulewright_busy', 'Rulewright is busy. Try again shortly.');

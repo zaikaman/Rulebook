@@ -20,7 +20,14 @@ import {
 } from '@rulebook/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FastifyBaseLogger } from 'fastify';
-import { keccak256, type Address, type PublicClient } from 'viem';
+import {
+  BaseError,
+  HttpRequestError,
+  keccak256,
+  TimeoutError,
+  type Address,
+  type PublicClient,
+} from 'viem';
 
 import { workflowConfirmationDepth } from './finality.js';
 
@@ -63,7 +70,25 @@ const INVENTORY_EVENTS = workflowVaultV2Abi.filter(
 const telegramOutcomes = new Set([1, 3, 4, 6]);
 
 function defaultMaxRange(chain: OriginChain): bigint {
+  // Keep Base requests within the default fallback provider's log range.
+  if (chain === BASE_MAINNET_CHAIN_ID) return 1_000n;
   return isAutomationChain(chain) ? 500n : 2_000n;
+}
+
+function isTransientRpcFailure(error: unknown): boolean {
+  const matches = (cause: unknown) => {
+    if (!(cause instanceof Error)) return false;
+    if (cause instanceof TimeoutError) return true;
+    if (cause instanceof HttpRequestError && cause.status === undefined) return true;
+    const status = 'status' in cause ? cause.status : undefined;
+    return (
+      (typeof status === 'number' && (status === 408 || status === 429 || status >= 500)) ||
+      /\b(?:request limit reached|rate[ -]limit(?:ed|ing)?|too many requests)\b/i.test(
+        cause.message,
+      )
+    );
+  };
+  return error instanceof BaseError ? error.walk(matches) !== null : matches(error);
 }
 
 export class WorkflowV2Indexer {
@@ -578,7 +603,7 @@ export class WorkflowV2Indexer {
         }
         return { toBlock, created };
       } catch (err) {
-        if (toBlock <= fromBlock) throw err;
+        if (isTransientRpcFailure(err) || toBlock <= fromBlock) throw err;
         const half = (toBlock - fromBlock + 1n) / 2n;
         const nextSpan = half > 0n ? half : 1n;
         toBlock = fromBlock + nextSpan - 1n;
@@ -615,6 +640,7 @@ export class WorkflowV2Indexer {
       try {
         return await readLogs([...addresses], startBlock, endBlock);
       } catch (err) {
+        if (isTransientRpcFailure(err)) throw err;
         if (addresses.length > 1) {
           const mid = Math.ceil(addresses.length / 2);
           const left = await fetchChunk(addresses.slice(0, mid), startBlock, endBlock);

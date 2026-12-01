@@ -4,6 +4,7 @@ import {
   assistantDemoSessionSchema,
   assistantSessionSchema,
   demoAccountConfigSchema,
+  formatTimestamp,
   healthSchema,
   rulewrightChallengeSchema,
   rulewrightJobIdSchema,
@@ -32,7 +33,13 @@ export class ApiError extends Error {
     readonly detail: string | null,
     readonly status: number,
   ) {
-    super(message);
+    super(
+      (code === 'assistant_limit' || code === 'rulewright_limit') &&
+        detail &&
+        /^[1-9]\d{0,11}$/.test(detail)
+        ? `${message} Try again after ${formatTimestamp(Number(detail), { second: undefined })}.`
+        : message,
+    );
     this.name = 'ApiError';
   }
 }
@@ -119,8 +126,11 @@ export class ApiClient {
   }
 
   rulewrightEnqueue(input: RulewrightRequest, token: string, signal: AbortSignal) {
+    const query = new URLSearchParams({
+      timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
     return this.request(
-      '/v2/rulewright/jobs',
+      `/v2/rulewright/jobs?${query}`,
       z.object({ id: rulewrightJobIdSchema }),
       rulewrightRequest('POST', signal, input, token),
     );

@@ -2,6 +2,7 @@ export { Badge, type BadgeProps, type BadgeTone } from './Badge.js';
 export { Button, type ButtonProps, type ButtonVariant } from './Button.js';
 export { Callout, type CalloutProps } from './Callout.js';
 export { cx } from './classNames.js';
+export { DateTimeField } from './DateTimeField.js';
 export { Dialog, type DialogProps } from './Dialog.js';
 export { EmptyState } from './EmptyState.js';
 export { ErrorState, type ErrorStateProps } from './ErrorState.js';

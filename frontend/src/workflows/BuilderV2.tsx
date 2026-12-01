@@ -12,8 +12,10 @@ import {
   decodeWorkflowV2,
   encodeWorkflowV2,
   fieldIssue,
+  formatTimestamp,
   isFundsChain,
   networkModeForChain,
+  nextWeeklyBudgetReset,
   readWeeklyLimit,
   simulateWorkflowV2Draft,
   slippageIssue,
@@ -77,6 +79,7 @@ import { MainnetUnavailableCallout } from '@/components/MainnetUnavailableCallou
 import {
   Button,
   Callout,
+  DateTimeField,
   Dialog,
   Field,
   PanelBody,
@@ -540,6 +543,22 @@ function RecipePicker({
                     </V2Field>
                   )}
                   {recipeFields[recipe.id].map((field) => {
+                    const issue = shownIssue(field);
+                    if (field === 'expiresAt') {
+                      return (
+                        <div key={field} data-recipe-field={field}>
+                          <DateTimeField
+                            label={workflowFieldSpecs.expiresAt.label}
+                            value={values[field] ?? ''}
+                            error={issue}
+                            onChange={(value) =>
+                              setValues((current) => ({ ...current, [field]: value }))
+                            }
+                            onBlur={() => setTouched((current) => new Set(current).add(field))}
+                          />
+                        </div>
+                      );
+                    }
                     const spec = workflowFieldSpecs[field];
                     if (!spec) return null;
                     const baseHint = 'hint' in spec ? spec.hint : undefined;
@@ -547,7 +566,6 @@ function RecipePicker({
                       field === 'slippagePercent' && recipeChain === UNICHAIN_MAINNET_CHAIN_ID
                         ? 'At least 0.01% and at most 10%. On Unichain Mainnet, 1% or higher is recommended due to 24-hour Chainlink heartbeats and linear Uniswap V3 quoting; keep single swaps small relative to pool depth.'
                         : baseHint;
-                    const issue = shownIssue(field);
                     if (spec.kind === 'direction') {
                       return (
                         <div key={field} data-recipe-field={field}>
@@ -813,7 +831,7 @@ export function WorkflowProgramSummary({
           {draft.expires && (
             <div>
               <dt>Expires</dt>
-              <dd>{new Date(Number(draft.expires) * 1000).toLocaleString()}</dd>
+              <dd>{formatTimestamp(Number(draft.expires))}</dd>
             </div>
           )}
           {draft.once && (
@@ -1102,6 +1120,11 @@ function Editor({
   }, [defaultFundsChainId, draft.chain, id, mode]);
   const diagram = useMemo(() => diagramV2(draft), [draft]);
   const spending = useMemo(() => draftSpending(draft), [draft]);
+  const weeklyBudgetHint = `Next reset ${formatTimestamp(nextWeeklyBudgetReset(), {
+    weekday: 'short',
+    year: undefined,
+    second: undefined,
+  })}. Blank means unlimited.`;
   const hasSwap = useMemo(() => draftHasSwap(draft), [draft]);
   const hasDipBy = useMemo(() => draftHasCheck(draft, C.dipBy), [draft]);
   const hasInactivityPayout = useMemo(() => draftHasAction(draft, A.inactivityPayout), [draft]);
@@ -1584,14 +1607,14 @@ function Editor({
                 name="Weekly USDC budget (optional)"
                 value={draft.usdcWeeklyBudget}
                 change={(usdcWeeklyBudget) => update({ usdcWeeklyBudget })}
-                hint="Resets Monday 00:00 UTC. Blank means unlimited."
+                hint={weeklyBudgetHint}
                 error={weeklyError(draft.usdcWeeklyBudget, 'USDC')}
               />
               <Input
                 name="Weekly WETH budget (optional)"
                 value={draft.wethWeeklyBudget}
                 change={(wethWeeklyBudget) => update({ wethWeeklyBudget })}
-                hint="Resets Monday 00:00 UTC. Blank means unlimited."
+                hint={weeklyBudgetHint}
                 error={weeklyError(draft.wethWeeklyBudget, 'WETH')}
               />
               <Input
@@ -1606,17 +1629,13 @@ function Editor({
                 error={slippageIssue(draft.slippage, hasSwap)}
                 change={(slippage) => update({ slippage })}
               />
-              <Input
-                name={workflowGuardrailFields.expires.label}
+              <DateTimeField
+                label={`${workflowGuardrailFields.expires.label} (optional)`}
                 value={draft.expires}
-                hint={workflowGuardrailFields.expires.hint}
-                placeholder={workflowGuardrailFields.expires.placeholder}
-                error={
-                  draft.expires.trim()
-                    ? fieldIssue(workflowGuardrailFields.expires, draft.expires)
-                    : undefined
-                }
-                change={(expires) => update({ expires })}
+                hint="Local time. Leave blank for no expiry."
+                optional={workflowGuardrailFields.expires.optional}
+                error={fieldIssue(workflowGuardrailFields.expires, draft.expires)}
+                onChange={(expires) => update({ expires })}
               />
             </div>
             <label className="rb-consent rb-consent--plain">

@@ -8,6 +8,7 @@ import {
   UNICHAIN_SEPOLIA_CHAIN_ID,
 } from './chains.js';
 import { fundsChainIdSchema } from './schemas.js';
+import { formatTimestamp } from './time.js';
 import { workflowIdSchema, workflowV2RunStatusSchema } from './workflows.js';
 import {
   workflowV2Action,
@@ -18,7 +19,7 @@ import {
 
 /**
  * The health contract is deliberately read-only and derived from facts the app already has:
- * the Lasna subscription, the Vault authorization, credit reserves, the weekly budget, and
+ * the Lasna subscription, the Vault authorization, outstanding fees, the weekly budget, and
  * the latest indexed outcome. It never guesses a status from a single signal.
  */
 export type WorkflowHealthCode =
@@ -170,24 +171,9 @@ function displayAmount(value: bigint, decimals: number, asset: string) {
   return `${whole}${trimmed ? `.${trimmed}` : ''} ${asset}`;
 }
 
-function expiryLabel(expires: number) {
-  return new Intl.DateTimeFormat('en-US', {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
-  }).format(new Date(expires * 1_000));
-}
-
 function resetLabel(resetsAt: bigint) {
   if (resetsAt <= 0n) return '';
-  return ` until ${new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'UTC',
-    timeZoneName: 'short',
-  }).format(new Date(Number(resetsAt) * 1000))}`;
+  return ` until ${formatTimestamp(resetsAt, { weekday: 'short', second: undefined })}`;
 }
 
 interface BudgetBlockResult {
@@ -262,47 +248,31 @@ function fundingBlock(funding: WorkflowFundingShortfall | null): WorkflowHealth 
   };
 }
 
-function creditBlock(
+function outstandingCreditFees(
   credit: WorkflowCreditState | null,
   kind: 'execution' | 'watching',
   chainId: number,
-): { label: string; tone: WorkflowHealthTone; summary: string; fix: WorkflowHealthFix } | null {
-  if (!credit) return null;
+): WorkflowHealth | null {
+  if (!credit || credit.debt <= 0n) return null;
   const execution = kind === 'execution';
-  const name = execution ? 'Execution credit' : 'Watching credit';
   const cfg = CHAIN_CONFIGS.get(chainId);
   const asset = execution ? 'ETH' : (cfg?.nativeSymbol ?? 'lREACT');
   const network = cfg?.name ?? (execution ? 'Unichain Sepolia' : 'Reactive Lasna');
-  const fix = execution ? 'execution-credit' : 'watching-credit';
-  const label = `Blocked by low ${execution ? 'execution' : 'watching'} credit`;
-  const reserve = displayAmount(credit.reserve, 18, asset);
-  const threshold = displayAmount(credit.threshold, 18, asset);
-
-  if (credit.debt > 0n) {
-    return {
-      label,
-      tone: 'danger',
-      fix,
-      summary: `${name} owes ${displayAmount(credit.debt, 18, asset)} on ${network}. Add credit to clear the unpaid balance before the next run.`,
-    };
-  }
-  if (credit.reserve < credit.threshold) {
-    return {
-      label,
-      tone: credit.reserve === 0n ? 'danger' : 'paused',
-      fix,
-      summary:
-        credit.reserve === 0n
-          ? `${name} is empty on ${network}. Add credit so the workflow can run again.`
-          : `${name} is ${reserve}, below the ${threshold} recommended reserve on ${network}. Add credit so the workflow can run again.`,
-    };
-  }
-  return null;
+  const code = execution ? 'execution-credit' : 'watching-credit';
+  return {
+    code,
+    label: execution ? 'Execution fees due' : 'Watching fees due',
+    tone: 'danger',
+    summary: `${formatUnits(credit.debt, 18)} ${asset} in fees is due on ${network}. Add credit to clear the unpaid balance.`,
+    fix: code,
+    fixLabel: execution ? 'Add execution credit' : 'Add watching credit',
+    attention: true,
+  };
 }
 
 /**
- * The status order is the order of what an owner should fix first. A blocked credit lane stops
- * both new triggers and settlement; an exhausted weekly budget skips runs without failing them.
+ * Outstanding fees warrant attention. Suggested credit reserves are shown in the fee notice.
+ * An exhausted weekly budget skips runs without failing them.
  * A grace period is reported above a pending callback: the Vault already recorded the outcome, so
  * the run has evidence and a payout deadline rather than a missing callback. A pending callback is
  * reported above a stale failure so the newest evidence is what they see.
@@ -326,7 +296,7 @@ export function deriveWorkflowHealth(input: WorkflowHealthInput): WorkflowHealth
       code: 'expired',
       label: 'Expired',
       tone: 'paused',
-      summary: `This workflow's signed expiry passed on ${expiryLabel(expires)}, so it cannot run again. Edit the expiry and reactivate it to continue.`,
+      summary: `This workflow's signed expiry passed on ${formatTimestamp(expires)}, so it cannot run again. Edit the expiry and reactivate it to continue.`,
       fix: 'edit',
       fixLabel: 'Edit expiry',
       attention: true,
@@ -375,31 +345,10 @@ export function deriveWorkflowHealth(input: WorkflowHealthInput): WorkflowHealth
     };
   }
 
-  const execution = creditBlock(input.executionCredit, 'execution', settlementChainId);
-  if (execution) {
-    return {
-      code: 'execution-credit',
-      label: execution.label,
-      tone: execution.tone,
-      summary: execution.summary,
-      fix: execution.fix,
-      fixLabel: 'Add execution credit',
-      attention: true,
-    };
-  }
-
-  const watching = creditBlock(input.watchingCredit, 'watching', automationChainId);
-  if (watching) {
-    return {
-      code: 'watching-credit',
-      label: watching.label,
-      tone: watching.tone,
-      summary: watching.summary,
-      fix: watching.fix,
-      fixLabel: 'Add watching credit',
-      attention: true,
-    };
-  }
+  const feesDue =
+    outstandingCreditFees(input.executionCredit, 'execution', settlementChainId) ??
+    outstandingCreditFees(input.watchingCredit, 'watching', automationChainId);
+  if (feesDue) return feesDue;
 
   const funding = fundingBlock(input.funding);
   if (funding) return funding;
@@ -452,8 +401,9 @@ export function deriveWorkflowHealth(input: WorkflowHealthInput): WorkflowHealth
       code: 'grace-period',
       label: 'Inactivity payout in grace period',
       tone: 'info',
-      summary:
-        'This run matched an inactivity payout. The Vault holds the payout for 24 hours so you can cancel it by checking in, then releases it on the next run after the grace period ends.',
+      summary: eligibleAtSec
+        ? `The payout is eligible from ${formatTimestamp(eligibleAtSec)}. Check in before it runs to clear it.`
+        : 'This run matched an inactivity payout. The Vault holds the payout for 24 hours so you can cancel it by checking in, then releases it on the next run after the grace period ends.',
       fix: 'run',
       fixLabel: 'Open run',
       attention: true,

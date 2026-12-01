@@ -27,7 +27,7 @@ import { formatEther, zeroAddress, type Address } from 'viem';
 
 import { useNetworkMode, withNetworkQuery } from '@/lib/networkMode';
 import { appRoutes } from '@/lib/routes';
-import { RunwayReadout } from '@/ui';
+import { Badge, RunwayReadout } from '@/ui';
 import {
   configuredFundsChains,
   readAgent,
@@ -211,16 +211,19 @@ export function WorkflowCreditNotice({
   if (!displayedBalances.length && !unavailable && !(review && (needsSetup || checking)))
     return null;
 
-  const needsAttention = displayedBalances.some((balance) => balance.needsAttention);
-  const status = needsAttention
-    ? { label: 'Action needed', tone: 'paused' as const }
-    : unavailable
-      ? { label: 'Check failed', tone: 'danger' as const }
-      : needsSetup
-        ? { label: 'Setup required', tone: 'paused' as const }
-        : checking
-          ? { label: 'Checking', tone: undefined }
-          : undefined;
+  const feesDue = displayedBalances.some(({ debt }) => debt > 0n);
+  const lowReserve = displayedBalances.some(({ reserve, minimum }) => reserve < minimum);
+  const status = feesDue
+    ? { label: 'Fees due', tone: 'danger' as const }
+    : lowReserve
+      ? { label: 'Below suggested reserve', tone: 'paused' as const }
+      : unavailable
+        ? { label: 'Check failed', tone: 'danger' as const }
+        : needsSetup
+          ? { label: 'Setup required', tone: 'paused' as const }
+          : checking
+            ? { label: 'Checking', tone: undefined }
+            : undefined;
 
   return (
     <section
@@ -234,20 +237,18 @@ export function WorkflowCreditNotice({
         <div className="rb-fee-heading">
           <div className="rb-fee-title-row">
             <h2 className="app-panel-heading">Workflow fee credit</h2>
-            {status && (
-              <span className="rb-chip" data-tone={status.tone}>
-                {status.label}
-              </span>
-            )}
+            {status && <Badge tone={status.tone}>{status.label}</Badge>}
           </div>
           <p className="rb-panel-copy">
-            {needsAttention
-              ? 'Low reserves or outstanding fees can delay a run even while the workflow is active.'
-              : `Credit pays for trigger monitoring on ${automationName} and settlement on ${configuredFundsChains(
-                  mode,
-                )
-                  .map((id) => getChain(id).name)
-                  .join(' and ')}.`}
+            {feesDue
+              ? 'Outstanding fees can delay runs. Add credit to clear the unpaid balance.'
+              : lowReserve
+                ? 'Suggested reserves are a top-up guideline. Workflows can run below them when credit covers network fees.'
+                : `Credit pays for trigger monitoring on ${automationName} and settlement on ${configuredFundsChains(
+                    mode,
+                  )
+                    .map((id) => getChain(id).name)
+                    .join(' and ')}.`}
           </p>
         </div>
       </header>

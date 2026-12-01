@@ -6,6 +6,7 @@ import {
   checks,
   decodeWorkflowV2,
   executionCreditAbi,
+  formatTimestamp,
   fundsChainIdSchema,
   fundsChainsFor,
   getChain,
@@ -229,6 +230,7 @@ interface WorkflowSnapshot {
   readonly trigger: string;
   readonly scheduleSeconds: number | null;
   readonly expiresAt: number | null;
+  readonly expiresAtLocal: string | null;
   readonly once: boolean;
   readonly caps: {
     readonly usdcPerRun: string;
@@ -241,6 +243,7 @@ interface WorkflowSnapshot {
     readonly usdcRemaining: string;
     readonly wethRemaining: string;
     readonly resetsAt: number;
+    readonly resetsAtLocal: string;
   };
   readonly paths: readonly { readonly condition: string; readonly actions: string }[];
   readonly href: string;
@@ -307,6 +310,7 @@ export class AssistantToolExecutor {
   private readonly fundsChainIds: readonly FundsChainId[];
   private readonly deploymentId: string;
   private readonly demo: boolean;
+  private readonly timeZone: string;
   private readonly workflows = new Map<string, Promise<WorkflowSnapshot>>();
   private addressesCache?: Promise<{
     agent: Address;
@@ -319,9 +323,10 @@ export class AssistantToolExecutor {
     private readonly clients: ChainClients,
     private readonly deployment: WorkflowV2Deployment | WorkflowV2MainnetDeployment,
     private readonly owner: Address,
-    options?: { readonly demo?: boolean },
+    options?: { readonly demo?: boolean; readonly timeZone?: string },
   ) {
     this.demo = Boolean(options?.demo);
+    this.timeZone = options?.timeZone ?? 'UTC';
     if ('reactive' in deployment) {
       this.mode = 'mainnet';
       this.automationChain = automationChainFor('mainnet');
@@ -896,6 +901,9 @@ export class AssistantToolExecutor {
       trigger: triggers[draft.trigger],
       scheduleSeconds: draft.interval ? Number(draft.interval) : null,
       expiresAt: draft.expires ? Number(draft.expires) : null,
+      expiresAtLocal: draft.expires
+        ? formatTimestamp(Number(draft.expires), { timeZone: this.timeZone })
+        : null,
       once: draft.once,
       caps: {
         usdcPerRun: draft.usdcCap || '0',
@@ -908,6 +916,7 @@ export class AssistantToolExecutor {
         usdcRemaining: formatUnits(budget[4], 6),
         wethRemaining: formatUnits(budget[5], 18),
         resetsAt: Number(budget[6]),
+        resetsAtLocal: formatTimestamp(budget[6], { timeZone: this.timeZone, second: undefined }),
       },
       paths: readablePaths(draft.root),
       href:
@@ -982,6 +991,9 @@ export class AssistantToolExecutor {
       reason: row.reason ? workflowV2FailureReason(row.reason).message : null,
       lasnaBlock: row.lasna_block,
       expiresAt: row.expires_at,
+      expiresAtLocal: row.expires_at
+        ? formatTimestamp(row.expires_at, { timeZone: this.timeZone })
+        : null,
       transactions: {
         origin: row.origin_transaction,
         originChain: row.origin_chain,

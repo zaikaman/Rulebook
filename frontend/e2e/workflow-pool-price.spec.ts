@@ -4,6 +4,8 @@ import { join } from 'node:path';
 
 import { FIXTURE_FRONTEND_URL } from './fixtureConfig';
 
+test.use({ locale: 'en-US', timezoneId: 'America/New_York' });
+
 const screenshotDir = process.env.POOL_PRICE_SCREENSHOT_DIR?.trim();
 
 function maybeScreenshotPath(name: string): string | undefined {
@@ -99,11 +101,32 @@ test('shows the pool used by price and transfer triggers in the canvas condition
   await page.getByRole('button', { name: /Set price to -5% from spot/i }).click();
   await page.getByLabel('USDC to spend').fill('1');
   await page.getByLabel('Maximum slippage (%)').fill('1');
-  await page.getByLabel('Expires at (Unix seconds)').fill('2000000000');
-  await page.getByRole('button', { name: 'Open in builder' }).click();
+  const recipeExpiry = page.getByLabel('Expires at', { exact: true });
+  const openBuilder = page.getByRole('button', { name: 'Open in builder' });
+  await expect(recipeExpiry).toHaveAttribute('type', 'datetime-local');
+  await openBuilder.click();
+  await expect(recipeExpiry).toBeFocused();
+  await expect(recipeExpiry).toHaveAccessibleDescription(/Enter an expiry time/);
+  await recipeExpiry.fill('2000-01-01T12:00');
+  await expect(recipeExpiry).toHaveAccessibleDescription(/Choose an expiry time in the future/);
+  await recipeExpiry.fill('2040-03-11T02:30');
+  await expect(recipeExpiry).toHaveAccessibleDescription(/Enter a valid date and time/);
+  await recipeExpiry.fill('2040-07-01T18:30');
+  await openBuilder.click();
 
   const canvas = page.getByLabel('Workflow diagram');
   const inspector = page.getByRole('complementary', { name: 'Workflow inspector' });
+  const editorExpiry = inspector.getByLabel('Expires at (optional)');
+  await expect(editorExpiry).toHaveValue('2040-07-01T18:30');
+
+  await editorExpiry.fill('2040-07-01T19:45:21');
+  await page.reload();
+  await expect(editorExpiry).toHaveValue('2040-07-01T19:45:21');
+  await page.getByRole('button', { name: 'Review workflow' }).click();
+  await expect(page.getByText('Jul 1, 2040, 7:45:21 PM EDT')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to editing' }).click();
+  await editorExpiry.fill('');
+  await expect(editorExpiry).toHaveAccessibleDescription('Local time. Leave blank for no expiry.');
 
   await canvas.getByRole('button', { name: /Condition\. Price is at most/i }).click();
   await expect(inspector.getByText('Spot · Unichain Sepolia')).toBeVisible();

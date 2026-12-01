@@ -198,6 +198,8 @@ components:
 
 Use `Pagination` from `src/ui` for bounded lists with Previous and Next actions. Give the navigation a list-specific accessible label and offer a first-page action when a saved cursor no longer returns results.
 
+Use `DateTimeField` from `src/ui` for workflow expiry. It pairs the standard input styling with the browser's date and time picker, displays device-local time, and stores valid selections as Unix seconds. Indicate when a blank value leaves a workflow without an expiry.
+
 <!-- impeccable:design-map -->
 
 Name: Rulebook

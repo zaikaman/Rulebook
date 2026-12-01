@@ -15,6 +15,9 @@ import {
 import { zeroAddress, type Hex } from 'viem';
 import { z } from 'zod';
 
+export const BASE_MAINNET_DEFAULT_RPC_URL = 'https://base-rpc.publicnode.com';
+export const BASE_MAINNET_DEFAULT_FALLBACK_RPC_URL = 'https://base.gateway.tenderly.co';
+
 const workflowV2DeploymentJson = z
   .string()
   .transform((value, ctx) => {
@@ -53,7 +56,14 @@ const envSchema = z.object({
   BASE_SEPOLIA_RPC_URL: z.string().url().default('https://sepolia.base.org'),
   REACTIVE_MAINNET_RPC_URL: z.string().url().default('https://mainnet-rpc.rnk.dev/'),
   UNICHAIN_MAINNET_RPC_URL: z.string().url().default('https://mainnet.unichain.org'),
-  BASE_MAINNET_RPC_URL: z.string().url().default('https://mainnet.base.org'),
+  BASE_MAINNET_RPC_URL: z
+    .string()
+    .url()
+    .default(BASE_MAINNET_DEFAULT_RPC_URL)
+    .transform((value) =>
+      new URL(value).origin === 'https://mainnet.base.org' ? BASE_MAINNET_DEFAULT_RPC_URL : value,
+    ),
+  BASE_MAINNET_RPC_FALLBACK_URL: z.string().url().default(BASE_MAINNET_DEFAULT_FALLBACK_RPC_URL),
   INDEXER_ENABLED: z
     .enum(['true', 'false'])
     .default('false')
@@ -115,6 +125,7 @@ export interface AppConfig {
   readonly REACTIVE_MAINNET_RPC_URL: string;
   readonly UNICHAIN_MAINNET_RPC_URL: string;
   readonly BASE_MAINNET_RPC_URL: string;
+  readonly BASE_MAINNET_RPC_FALLBACK_URL?: string;
   readonly INDEXER_ENABLED: boolean;
   readonly corsOrigins: readonly string[];
   readonly telegram?: TelegramConfig;

@@ -16,6 +16,8 @@ import { verifyMessage } from 'viem';
 import { FIXTURE_API_URL, FIXTURE_FRONTEND_URL, USER_ADDRESS } from './fixtureConfig';
 import { installWallet, walletRequests } from './wallet';
 
+test.use({ timezoneId: 'Asia/Bangkok' });
+
 const buy: V2Draft = {
   ...emptyDraft(),
   title: 'Scheduled buy',
@@ -73,6 +75,7 @@ async function installRulewrightResponses(page: Page) {
     expect(request.headers().authorization).toBe(`Bearer ${token}`);
     if (path === '/jobs' && request.method() === 'POST') {
       const input = rulewrightRequestSchema.parse(request.postDataJSON());
+      expect(new URL(request.url()).searchParams.get('timeZone')).toBe('Asia/Bangkok');
       let result: RulewrightResult = { type: 'question', message: question };
       if (input.draft) {
         expect(input.draft).toEqual(buy);

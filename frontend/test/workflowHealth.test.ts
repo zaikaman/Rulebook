@@ -3,6 +3,7 @@ import {
   BASE_SEPOLIA_CHAIN_ID,
   createWorkflowV2Recipe,
   deriveWorkflowHealth,
+  formatTimestamp,
   insufficientVaultBalanceSelector,
   type WorkflowHealthInput,
 } from '@rulebook/shared';
@@ -75,7 +76,7 @@ describe('workflow health', () => {
       fixLabel: 'Edit expiry',
       attention: true,
     });
-    expect(deriveWorkflowHealth(input({ program })).summary).toContain('1970');
+    expect(deriveWorkflowHealth(input({ program })).summary).toContain(formatTimestamp(1));
   });
 
   it('keeps watching a workflow whose expiry is still ahead', () => {
@@ -104,34 +105,49 @@ describe('workflow health', () => {
     });
   });
 
-  it('blocks a run on low or unpaid execution credit before any other run state', () => {
+  it('reports a pending run when execution reserves are below the suggested amount', () => {
     const health = deriveWorkflowHealth(
       input({
-        executionCredit: { reserve: 0n, debt: 0n, threshold: executionThreshold },
+        executionCredit: {
+          reserve: executionThreshold - 1n,
+          debt: 0n,
+          threshold: executionThreshold,
+        },
         lastRun: { status: 'pending', reason: null, reasonCode: null, recovery: null },
       }),
     );
     expect(health).toMatchObject({
+      code: 'callback-pending',
+      label: 'Callback pending',
+      fix: 'run',
+    });
+  });
+
+  it('reports actual unpaid execution fees even above the suggested reserve', () => {
+    const debt = deriveWorkflowHealth(
+      input({
+        executionCredit: {
+          reserve: executionThreshold + 1n,
+          debt: 1n,
+          threshold: executionThreshold,
+        },
+      }),
+    );
+    expect(debt).toMatchObject({
       code: 'execution-credit',
-      label: 'Blocked by low execution credit',
+      label: 'Execution fees due',
       tone: 'danger',
       fix: 'execution-credit',
       attention: true,
     });
-    expect(health.summary).toContain('empty');
-
-    const debt = deriveWorkflowHealth(
-      input({
-        executionCredit: { reserve: executionThreshold, debt: 1n, threshold: executionThreshold },
-      }),
-    );
-    expect(debt.summary).toContain('owes');
+    expect(debt.summary).toContain('0.000000000000000001 ETH');
   });
 
-  it('blocks a workflow whose watching credit is below the warning reserve', () => {
+  it('reports the active status when reserves are low or empty and there are no unpaid fees', () => {
     expect(
       deriveWorkflowHealth(
         input({
+          executionCredit: { reserve: 0n, debt: 0n, threshold: executionThreshold },
           watchingCredit: {
             reserve: watchingThreshold - 1n,
             debt: 0n,
@@ -140,10 +156,10 @@ describe('workflow health', () => {
         }),
       ),
     ).toMatchObject({
-      code: 'watching-credit',
-      label: 'Blocked by low watching credit',
-      tone: 'paused',
-      fix: 'watching-credit',
+      code: 'watching',
+      label: 'Watching for the next trigger',
+      tone: 'active',
+      fix: 'activity',
     });
   });
 
@@ -166,7 +182,9 @@ describe('workflow health', () => {
       fix: 'weekly-budget',
     });
     expect(health.summary).toContain('USDC');
-    expect(health.summary).toContain('UTC');
+    expect(health.summary).toContain(
+      formatTimestamp(1_800_000_000n, { weekday: 'short', second: undefined }),
+    );
   });
 
   it('reports a Vault that cannot fund one run before any failed run', () => {
@@ -269,6 +287,9 @@ describe('workflow health', () => {
       attention: true,
     });
     expect(health.summary).toContain('24 hours');
+    const eligibleAt = 1_800_000_000n;
+    const scheduledPayout = deriveWorkflowHealth(input({ eligibleAt }));
+    expect(scheduledPayout.summary).toContain(formatTimestamp(eligibleAt));
   });
 
   it('clears the grace period immediately once eligibleAt resets to 0 via checkIn()', () => {
@@ -322,7 +343,7 @@ describe('workflow health', () => {
     });
   });
 
-  it('attributes Base Sepolia network name in execution credit warnings', () => {
+  it('attributes Base Sepolia network name to unpaid execution fees', () => {
     const baseProgram = createWorkflowV2Recipe(
       'recurring-transfer',
       { intervalSeconds: '3600', sendUsdc: '0.02', recipient },
@@ -331,7 +352,7 @@ describe('workflow health', () => {
     const health = deriveWorkflowHealth(
       input({
         program: baseProgram,
-        executionCredit: { reserve: 0n, debt: 0n, threshold: executionThreshold },
+        executionCredit: { reserve: 0n, debt: 1n, threshold: executionThreshold },
       }),
     );
     expect(health.summary).toContain('Base Sepolia');
@@ -342,7 +363,7 @@ describe('workflow health', () => {
     const runId = `0x${'2'.repeat(64)}`;
     const execution = deriveWorkflowHealth(
       input({
-        executionCredit: { reserve: 0n, debt: 0n, threshold: executionThreshold },
+        executionCredit: { reserve: 0n, debt: 1n, threshold: executionThreshold },
       }),
     );
     expect(workflowHealthHref(execution, wfId, null, BASE_MAINNET_CHAIN_ID, 'mainnet')).toBe(
@@ -351,9 +372,10 @@ describe('workflow health', () => {
 
     const watching = deriveWorkflowHealth(
       input({
-        watchingCredit: { reserve: 0n, debt: 0n, threshold: watchingThreshold },
+        watchingCredit: { reserve: 0n, debt: 1n, threshold: watchingThreshold },
       }),
     );
+    expect(watching.label).toBe('Watching fees due');
     expect(workflowHealthHref(watching, wfId, null, BASE_MAINNET_CHAIN_ID, 'mainnet')).toBe(
       '/account?credit=watching&network=mainnet',
     );

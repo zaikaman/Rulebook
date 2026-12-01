@@ -7,6 +7,8 @@ import {
 
 import { ANVIL_LASNA_RPC_URL, ANVIL_RPC_URL, FIXTURE_FRONTEND_URL } from './fixtureConfig';
 
+test.use({ locale: 'en-US', timezoneId: 'Asia/Bangkok' });
+
 const sampleRun: WorkflowV2RunProof = {
   id: `0x${'a'.repeat(64)}`,
   chain: UNICHAIN_SEPOLIA_CHAIN_ID,
@@ -145,9 +147,9 @@ test('opens a featured 3s live proof in one click from the landing page without 
   await expect(timing).toContainText('+2s');
 
   const transactions = page.getByRole('list', { name: 'Run transactions' });
-  await expect(transactions).toContainText('Block #16 · Nov 27, 19:00:00 UTC');
-  await expect(transactions).toContainText('Block #32 · Nov 27, 19:00:01 UTC');
-  await expect(transactions).toContainText('Block #18 · Nov 27, 19:00:03 UTC');
+  await expect(transactions).toContainText('Block #16 · Nov 28, 2:00:00 AM GMT+7');
+  await expect(transactions).toContainText('Block #32 · Nov 28, 2:00:01 AM GMT+7');
+  await expect(transactions).toContainText('Block #18 · Nov 28, 2:00:03 AM GMT+7');
   await expect(transactions.getByText('Transaction execution gas 0.000021 ETH')).toHaveCount(2);
   await expect(transactions.getByText('Transaction execution gas 0.000021 lREACT')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect wallet to start' })).toHaveCount(0);

@@ -5,6 +5,7 @@ import {
   emptyDraft,
   emptyPath,
   encodeWorkflowV2,
+  formatTimestamp,
   fundsChainsFor,
   getChain,
   isSameNetworkMode,
@@ -162,7 +163,10 @@ export async function generateRulewrightDraft(
         model: config.model,
         max_completion_tokens: 4096,
         messages: [
-          { role: 'system', content: `${instructions}${networkGuidance}` },
+          {
+            role: 'system',
+            content: `${instructions}${networkGuidance}\nThe user's time zone is ${request.timeZone ?? 'unavailable'}. Their current time is ${formatTimestamp(Date.now() / 1_000, { timeZone: request.timeZone ?? 'UTC' })}. Interpret relative dates and unlabeled times in their zone, and ask for clarification if the zone is unavailable or a requested local time is ambiguous or does not exist. Keep expiry settings as Unix seconds.`,
+          },
           { role: 'user', content: JSON.stringify(request) },
         ],
         response_format: {

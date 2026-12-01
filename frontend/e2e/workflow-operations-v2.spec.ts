@@ -16,6 +16,8 @@ import { approveSignature, fundFixtureWorkflowVault, installWallet } from './wal
 
 const title = 'Recurring transfer';
 
+test.use({ locale: 'en-US', timezoneId: 'Asia/Bangkok' });
+
 test('warns about low credits and opens the right funding action and workflow Activity', async ({
   page,
 }, testInfo) => {
@@ -41,13 +43,19 @@ test('warns about low credits and opens the right funding action and workflow Ac
   await page.getByLabel('USDC to send').fill('0.02');
   await page.getByLabel('Recipient address').fill(USER_ADDRESS);
   await page.getByRole('button', { name: 'Open in builder' }).click();
+  await expect(page.getByLabel('Weekly USDC budget (optional)')).toHaveAccessibleDescription(
+    /Next reset Mon, .*7:00 AM GMT\+7/,
+  );
   await page.getByRole('button', { name: 'Review workflow' }).click();
 
   const credit = page.getByRole('region', { name: 'Workflow fee credit' });
+  await expect(credit.getByText('Below suggested reserve')).toBeVisible();
   await expect(credit.getByText('Watching credit · Low', { exact: true })).toBeVisible();
   await expect(credit.getByText('Execution credit · Low', { exact: true })).toBeVisible();
   await expect(credit.getByText('Credit depleted').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Activate workflow' }).click();
+  const activate = page.getByRole('button', { name: 'Activate workflow' });
+  await expect(activate).toBeEnabled();
+  await activate.click();
   const switchNetwork = page.getByRole('dialog', { name: 'Switch to Unichain Sepolia' });
   await expect(
     switchNetwork.or(page.getByRole('dialog', { name: 'Review signature on Unichain Sepolia' })),
@@ -58,8 +66,13 @@ test('warns about low credits and opens the right funding action and workflow Ac
   await approveSignature(page, 'Reactive Lasna', { switchNetwork: true });
   await expect(page.getByRole('link', { name: 'Edit workflow' })).toBeVisible();
   const health = page.getByRole('region', { name: 'Workflow health' });
-  await expect(health).toContainText('Blocked by low execution credit');
+  await expect(health).toContainText('Watching for the next trigger');
   await expect(health).toContainText('No successful run yet');
+  await expect(page.locator('#weekly-budget')).toContainText(/Mon, .*7:00 AM GMT\+7/);
+  await expect(credit.getByText('Below suggested reserve')).toBeVisible();
+  await expect(credit).toContainText(
+    'Workflows can run below them when credit covers network fees.',
+  );
   const id = new URL(page.url()).pathname.split('/').at(-1);
   const workflowActivity = page
     .locator('main')

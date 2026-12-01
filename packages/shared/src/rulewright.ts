@@ -8,6 +8,7 @@ import {
   type NetworkMode,
 } from './chains.js';
 import { addressSchema, networkModeSchema, txHashSchema } from './schemas.js';
+import { timeZoneSchema } from './time.js';
 import { v2DraftSchema } from './workflowV2Draft.js';
 import { workflowLimits } from './workflows.js';
 
@@ -55,6 +56,7 @@ export const rulewrightRequestSchema = z
     prompt,
     draft: draftSchema.optional(),
     network: networkModeSchema.optional(),
+    timeZone: timeZoneSchema.optional(),
     followUps: z
       .array(z.object({ question: message, answer: prompt }).strict())
       .max(rulewrightFollowUpLimit),

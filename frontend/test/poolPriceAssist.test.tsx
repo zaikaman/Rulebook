@@ -349,8 +349,8 @@ describe('WorkflowBuilderV2 pool price integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /Set price to -5% from spot/i }));
     fireEvent.change(screen.getByLabelText('USDC to spend'), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText('Maximum slippage (%)'), { target: { value: '1' } });
-    fireEvent.change(screen.getByLabelText('Expires at (Unix seconds)'), {
-      target: { value: '2000000000' },
+    fireEvent.input(screen.getByLabelText('Expires at'), {
+      target: { value: '2040-07-01T18:30' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Open in builder' }));
 

@@ -35,7 +35,11 @@ import { fundingPreflight, TelegramFundingAlerts } from '../../src/telegram/fund
 import { TelegramService, type TelegramDatabase } from '../../src/telegram/service.js';
 import { TelegramPoller } from '../../src/telegram/poller.js';
 import { sendTelegramMessage } from '../../src/telegram/worker.js';
-import { payoutPreflight, WorkflowTelegramAlerts } from '../../src/telegram/workflowAlerts.js';
+import {
+  payoutDateEntity,
+  payoutPreflight,
+  WorkflowTelegramAlerts,
+} from '../../src/telegram/workflowAlerts.js';
 
 const agent = '0x1111111111111111111111111111111111111111' as const;
 const otherAgent = '0x2222222222222222222222222222222222222222' as const;
@@ -1196,6 +1200,39 @@ it('honors Telegram rate limits and classifies forbidden chats', async () => {
     }),
   ).resolves.toEqual({ result: 'retry', delay: 60 });
 });
+
+it.each(['the time shown in Rulebook', '2026-12-07 00:00 UTC'])(
+  'sends the payout deadline in Telegram local time for the fallback %s',
+  async (label) => {
+    const deadline = Math.floor(Date.now() / 1_000) + 3_600;
+    const message = `Rulebook · Inactivity payout warning\nMy workflow\nThe payout can happen from ${label}. Open the workflow and choose Check in to clear it.\nhttps://rulebook.example/workflows`;
+    const entity = payoutDateEntity(message, deadline);
+    await expect(
+      sendTelegramMessage(
+        'unused',
+        'private',
+        message,
+        1,
+        async (_url, init) => {
+          expect(JSON.parse(String(init?.body))).toMatchObject({
+            text: message,
+            entities: [
+              {
+                type: 'date_time',
+                unix_time: deadline,
+                date_time_format: 'Dt',
+                offset: message.indexOf(label),
+                length: label.length,
+              },
+            ],
+          });
+          return Response.json({ ok: true });
+        },
+        entity,
+      ),
+    ).resolves.toEqual({ result: 'sent', delay: 0 });
+  },
+);
 
 it('reads alert programs without historical blockNumber, includes ?chain= in workflow links, and isolates chain errors', async () => {
   const program = createWorkflowV2Recipe('price-alert', {

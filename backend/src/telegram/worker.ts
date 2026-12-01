@@ -4,7 +4,11 @@ import { z } from 'zod';
 
 import { fundingPreflight, type TelegramFundingAlerts } from './fundingAlerts.js';
 import type { TelegramDatabase, TelegramService } from './service.js';
-import { payoutPreflight, type WorkflowTelegramAlerts } from './workflowAlerts.js';
+import {
+  payoutDateEntity,
+  payoutPreflight,
+  type WorkflowTelegramAlerts,
+} from './workflowAlerts.js';
 
 const claims = z.array(z.object({ id: z.string(), lease: z.string().uuid() }));
 const destinations = z.array(
@@ -37,6 +41,7 @@ export async function sendTelegramMessage(
   message: string,
   attempts: number,
   transport = fetch,
+  dateEntity?: ReturnType<typeof payoutDateEntity>,
 ): Promise<DeliveryResult> {
   const retry = { result: 'retry', delay: retryDelay(attempts) } as const;
   try {
@@ -46,6 +51,7 @@ export async function sendTelegramMessage(
       body: JSON.stringify({
         chat_id: chatId,
         text: message,
+        ...(dateEntity ? { entities: [dateEntity] } : {}),
         link_preview_options: { is_disabled: true },
       }),
       signal: AbortSignal.timeout(10_000),
@@ -216,6 +222,7 @@ export class TelegramWorker {
       message,
       destination.attempts,
       this.transport,
+      alert?.kind === 'payout' ? payoutDateEntity(message, alert.deadline) : undefined,
     );
     await finish(result, delay);
     if (result === 'failed' || result === 'blocked') this.log.warn(`Telegram delivery ${result}`);

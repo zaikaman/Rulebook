@@ -56,15 +56,13 @@ export const workflowFieldSpecs = {
   },
   expiresAt: {
     kind: 'number',
-    label: 'Expires at (Unix seconds)',
+    label: 'Expires at',
     subject: 'The expiry',
     noun: 'an expiry time',
     decimals: 0,
     maximum: maxTimestamp,
     maximumText: 'the contract maximum',
     future: true,
-    hint: 'A Unix timestamp in the future.',
-    placeholder: String(Math.floor(Date.now() / 1_000) + 86_400),
   },
   buyUsdc: {
     kind: 'number',

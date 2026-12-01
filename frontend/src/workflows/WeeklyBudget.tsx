@@ -1,4 +1,4 @@
-import { readWeeklyLimit } from '@rulebook/shared';
+import { formatTimestamp, readWeeklyLimit } from '@rulebook/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -38,18 +38,6 @@ function limitLabel(limit: bigint, decimals: number, asset: string) {
 
 function remainingLabel(limit: bigint, remaining: bigint, decimals: number, asset: string) {
   return limit === 0n ? 'Unlimited' : `${displayAmount(remaining, decimals)} ${asset}`;
-}
-
-/** The reset instant in the reader's local time, with the time-zone name spelled out. */
-function resetLabel(resetsAt: bigint) {
-  return new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short',
-  }).format(new Date(Number(resetsAt) * 1000));
 }
 
 function readLimit(value: string, asset: 'USDC' | 'WETH') {
@@ -116,7 +104,10 @@ export function WorkflowWeeklyBudget({
           term: 'WETH remaining',
           value: remainingLabel(budget.data.wethLimit, budget.data.wethRemaining, 18, 'WETH'),
         },
-        { term: 'Resets', value: resetLabel(budget.data.resetsAt) },
+        {
+          term: 'Next reset',
+          value: formatTimestamp(budget.data.resetsAt, { weekday: 'short', second: undefined }),
+        },
       ]
     : [];
 
@@ -125,7 +116,7 @@ export function WorkflowWeeklyBudget({
       <PanelHeader>
         <PanelHeading
           title="Weekly spending budget"
-          description="Limits apply to every confirmed run this week. The week resets Monday at 00:00 UTC."
+          description="Limits apply to every confirmed run until the next reset."
           titleId="weekly-budget-title"
         />
         {editable && (

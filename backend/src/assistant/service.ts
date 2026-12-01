@@ -10,6 +10,8 @@ import {
   assistantSessionSchema,
   assistantSignIn,
   automationChainFor,
+  formatTimestamp,
+  nextWeeklyBudgetReset,
   type Address,
   type AssistantChallenge,
   type AssistantPage,
@@ -72,6 +74,7 @@ export interface AssistantAnswerInput {
   readonly message: string;
   readonly page?: AssistantPage;
   readonly network?: NetworkMode;
+  readonly timeZone?: string;
   readonly demo?: boolean;
 }
 
@@ -86,6 +89,7 @@ function instructions(
   owner: Address,
   page: AssistantPage | undefined,
   network: NetworkMode,
+  timeZone: string,
   demo = false,
 ) {
   const isMainnet = network === 'mainnet';
@@ -105,7 +109,8 @@ function instructions(
     demo
       ? '- You are inspecting the public read-only testnet demo account so visitors can explore Rulebook without connecting a wallet. Remind them when relevant that they can connect their own wallet to create or manage workflows.'
       : '',
-    `- Explain Rulebook concepts when asked: Agent on ${automationNetwork} (watching credit in ${watchUnit}), Vaults on ${fundsNetworks} (execution credit in ETH), per-run caps, weekly budgets (Monday 00:00 UTC reset), one-shot workflows, and the 24-hour inactivity grace period.`,
+    `- Explain Rulebook concepts when asked: Agent on ${automationNetwork} (watching credit in ${watchUnit}), Vaults on ${fundsNetworks} (execution credit in ETH), per-run caps, weekly budgets, one-shot workflows, and the 24-hour inactivity grace period.`,
+    `- Use ${timeZone} when discussing dates or times. Prefer the formatted local timestamps from tools. The next weekly budget reset is ${formatTimestamp(nextWeeklyBudgetReset(), { timeZone, weekday: 'short', second: undefined })}.`,
     '- Use plain text. Short paragraphs are best. No markdown headings, tables, or emojis. Keep an answer under 200 words unless the user asks for more detail.',
     '- Never estimate a USD value or convert between assets. Report the units the tools return.',
     isMainnet
@@ -118,7 +123,7 @@ function instructions(
       page?.path && /^\/[A-Za-z0-9/_-]{0,200}$/.test(page.path) ? page.path : 'the workspace'
     }`,
     page?.workflowId ? `Workflow in view: ${page.workflowId}` : '',
-    `Current time: ${new Date().toISOString()}`,
+    `Current time: ${formatTimestamp(Date.now() / 1_000, { timeZone })}`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -287,8 +292,10 @@ export class AssistantService {
       role,
       content,
     }));
+    const timeZone = input.timeZone ?? 'UTC';
     const executor = new AssistantToolExecutor(this.db, this.clients, deployment, input.owner, {
       demo: input.demo,
+      timeZone,
     });
     try {
       return await runAssistantTurn({
@@ -296,7 +303,7 @@ export class AssistantService {
         messages: [
           {
             role: 'system',
-            content: instructions(input.owner, input.page, network, Boolean(input.demo)),
+            content: instructions(input.owner, input.page, network, timeZone, Boolean(input.demo)),
           },
           ...history,
           { role: 'user', content: input.message },

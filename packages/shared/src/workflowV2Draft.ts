@@ -426,6 +426,15 @@ function account(
   return readAddressField(value, { noun, optional: !required, disallowed, disallowedMessage });
 }
 
+/** Forecasts the Vault's next Monday 00:00 UTC reset before a budget exists on-chain. */
+export function nextWeeklyBudgetReset(now = new Date()): number {
+  const next = new Date(now);
+  const daysUntilMonday = (8 - next.getUTCDay()) % 7 || 7;
+  next.setUTCHours(0, 0, 0, 0);
+  next.setUTCDate(next.getUTCDate() + daysUntilMonday);
+  return next.getTime() / 1_000;
+}
+
 /** Reads one optional weekly limit, rejecting zero, over-precision, and values above uint96. */
 export function readWeeklyLimit(value: string, asset: 'USDC' | 'WETH') {
   return readAmountField(value, {

@@ -1,4 +1,9 @@
-import { isAutomationChain, isFundsChain, type SupportedChainId } from '@rulebook/shared';
+import {
+  formatTimestamp,
+  isAutomationChain,
+  isFundsChain,
+  type SupportedChainId,
+} from '@rulebook/shared';
 import { queryOptions } from '@tanstack/react-query';
 import { zeroHash, type Hex } from 'viem';
 
@@ -66,18 +71,8 @@ export function formatDurationSeconds(
   return mins === 0 ? `${prefix}${hrs}h` : `${prefix}${hrs}h ${mins}m`;
 }
 
-const utcTimestampFormatter = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hour12: false,
-  timeZone: 'UTC',
-});
-
 export function formatBlockTimestamp(timestamp: number): string {
-  return `${utcTimestampFormatter.format(new Date(timestamp * 1000))} UTC`;
+  return formatTimestamp(timestamp, { year: undefined });
 }
 
 export function shortHex(hash: Hex): string {
