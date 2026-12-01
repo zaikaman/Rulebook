@@ -1652,7 +1652,16 @@ export function WorkflowsRouteV2() {
 }
 
 export function WorkflowDetailRouteV2() {
-  return <RequireAccountSetup title="Workflow">{() => <WorkflowDetailV2 />}</RequireAccountSetup>;
+  const { mode } = useNetworkMode();
+  const { id } = useParams();
+  const [params] = useSearchParams();
+  const { viewOwner } = useDemoMode();
+  const key = `${mode}:${viewOwner ?? ''}:${id ?? ''}:${params.get('chain') ?? ''}`;
+  return (
+    <RequireAccountSetup title="Workflow">
+      {() => <WorkflowDetailV2 key={key} />}
+    </RequireAccountSetup>
+  );
 }
 
 export function WorkflowActivityRouteV2() {

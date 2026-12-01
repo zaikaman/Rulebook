@@ -52,10 +52,24 @@ const envSchema = z.object({
   SUPABASE_URL: z.string().url(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   LASNA_RPC_URL: z.string().url().default('https://lasna-rpc.rnk.dev/'),
+  LASNA_RPC_FALLBACK_URL: z.string().url().optional(),
   UNICHAIN_RPC_URL: z.string().url().default('https://sepolia.unichain.org'),
+  UNICHAIN_RPC_FALLBACK_URL: z
+    .string()
+    .url()
+    .default('https://unichain-sepolia-rpc.publicnode.com'),
   BASE_SEPOLIA_RPC_URL: z.string().url().default('https://sepolia.base.org'),
+  BASE_SEPOLIA_RPC_FALLBACK_URL: z
+    .string()
+    .url()
+    .default('https://base-sepolia-rpc.publicnode.com'),
   REACTIVE_MAINNET_RPC_URL: z.string().url().default('https://mainnet-rpc.rnk.dev/'),
+  REACTIVE_MAINNET_RPC_FALLBACK_URL: z.string().url().default('https://1597.rpc.thirdweb.com'),
   UNICHAIN_MAINNET_RPC_URL: z.string().url().default('https://mainnet.unichain.org'),
+  UNICHAIN_MAINNET_RPC_FALLBACK_URL: z
+    .string()
+    .url()
+    .default('https://unichain-rpc.publicnode.com'),
   BASE_MAINNET_RPC_URL: z
     .string()
     .url()
@@ -120,10 +134,15 @@ export interface AppConfig {
   readonly SUPABASE_URL: string;
   readonly SUPABASE_SERVICE_ROLE_KEY: string;
   readonly LASNA_RPC_URL: string;
+  readonly LASNA_RPC_FALLBACK_URL?: string;
   readonly UNICHAIN_RPC_URL: string;
+  readonly UNICHAIN_RPC_FALLBACK_URL?: string;
   readonly BASE_SEPOLIA_RPC_URL: string;
+  readonly BASE_SEPOLIA_RPC_FALLBACK_URL?: string;
   readonly REACTIVE_MAINNET_RPC_URL: string;
+  readonly REACTIVE_MAINNET_RPC_FALLBACK_URL?: string;
   readonly UNICHAIN_MAINNET_RPC_URL: string;
+  readonly UNICHAIN_MAINNET_RPC_FALLBACK_URL?: string;
   readonly BASE_MAINNET_RPC_URL: string;
   readonly BASE_MAINNET_RPC_FALLBACK_URL?: string;
   readonly INDEXER_ENABLED: boolean;
@@ -169,6 +188,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     DEMO_FEATURED_RUN_IDS: demoFeaturedRunIdsRaw,
     ...base
   } = data;
+  if (base.INDEXER_ENABLED && !workflowsV2 && !workflowsV2Mainnet) {
+    throw new ConfigError(['Configure a Workflow V2 deployment before enabling the indexer']);
+  }
   let demoFeaturedRunIds: readonly Hex[] | undefined;
   if (demoFeaturedRunIdsRaw?.trim()) {
     const parsedIds = demoFeaturedRunIdsRaw
@@ -191,19 +213,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     .map((origin) => origin.trim())
     .filter(Boolean);
   let gemini: GeminiConfig | undefined;
-  if (geminiModel?.trim() && geminiKey?.trim() && geminiBase) {
+  if (geminiModel?.trim() || geminiKey?.trim() || geminiBase?.trim()) {
+    if (!geminiModel?.trim() || !geminiKey?.trim() || !geminiBase?.trim()) {
+      throw new ConfigError(['Set GEMINI_MODEL, GEMINI_BASE_URL, and GEMINI_API_KEY together']);
+    }
     const endpoint = URL.parse(geminiBase);
     if (
-      endpoint?.protocol === 'https:' &&
-      !endpoint.username &&
-      !endpoint.password &&
-      !endpoint.search &&
-      !endpoint.hash
+      endpoint?.protocol !== 'https:' ||
+      endpoint.username ||
+      endpoint.password ||
+      endpoint.search ||
+      endpoint.hash
     ) {
-      const path = endpoint.pathname.replace(/\/+$/, '');
-      endpoint.pathname = path.endsWith('/chat/completions') ? path : `${path}/chat/completions`;
-      gemini = { model: geminiModel.trim(), apiKey: geminiKey.trim(), endpoint };
+      throw new ConfigError([
+        'GEMINI_BASE_URL must be an HTTPS URL without credentials, query parameters, or a fragment',
+      ]);
     }
+    const path = endpoint.pathname.replace(/\/+$/, '');
+    endpoint.pathname = path.endsWith('/chat/completions') ? path : `${path}/chat/completions`;
+    gemini = { model: geminiModel.trim(), apiKey: geminiKey.trim(), endpoint };
   }
   let telegram: TelegramConfig | undefined;
   if (

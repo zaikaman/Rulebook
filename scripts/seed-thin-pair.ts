@@ -13,7 +13,6 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { unichainSepolia } from 'viem/chains';
-import { pathToFileURL } from 'node:url';
 
 const chain = getChain(UNICHAIN_SEPOLIA_CHAIN_ID);
 const factoryAbi = parseAbi(['function getPair(address, address) view returns (address)']);
@@ -148,6 +147,6 @@ export function reportFailure(error: unknown) {
   process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main) {
   seed().catch(reportFailure);
 }

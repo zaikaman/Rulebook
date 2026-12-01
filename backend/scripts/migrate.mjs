@@ -4,8 +4,6 @@
  * instance), recording each applied file in `schema_migrations`.
  */
 import { readFileSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { Client } from 'pg';
 
@@ -51,7 +49,7 @@ export async function migrate(databaseUrl) {
 }
 
 const databaseUrl = process.env.DATABASE_URL ?? process.env.SUPABASE_DB_URL;
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+if (import.meta.main) {
   if (!databaseUrl) {
     console.error('Set DATABASE_URL or SUPABASE_DB_URL before running migrations.');
     process.exit(1);

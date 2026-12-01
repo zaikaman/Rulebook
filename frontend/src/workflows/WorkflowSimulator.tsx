@@ -15,6 +15,7 @@ import {
   actions,
   buildSimulationPresets,
   emptySimulationScenario,
+  formatUsdPrice,
   requiredSimulationInputs,
   workflowV2Action as A,
   workflowV2Trigger as T,
@@ -39,13 +40,6 @@ function formatUsdc(value: bigint): string {
 
 function formatWeth(value: bigint): string {
   return `${formatCompact(value, 18)} WETH`;
-}
-
-function formatUsd(value: bigint): string {
-  const raw = formatCompact(value, 18);
-  const [whole, fraction] = raw.split('.');
-  const formattedWhole = Number(whole).toLocaleString('en-US');
-  return fraction ? `$${formattedWhole}.${fraction}` : `$${formattedWhole}`;
 }
 
 function tryParseDecimal(value: string, decimals: number): bigint | undefined {
@@ -159,6 +153,7 @@ export function WorkflowSimulator({
     requirements.needsTrailingHigh ||
     requirements.needsReferencePrice ||
     requirements.needsVaultUsdc ||
+    requirements.supportsSellProceeds ||
     requirements.needsInactivity ||
     requirements.hasInactivityPayout;
   const hasWeeklyBudget = requirements.hasUsdcWeeklyBudget || requirements.hasWethWeeklyBudget;
@@ -170,13 +165,13 @@ export function WorkflowSimulator({
     const high = tryParseDecimal(scenario.trailingHigh, 18);
     if (price === undefined || price === 0n) return undefined;
     if (high === undefined || high === 0n) {
-      return `First run sets trailing high to ${formatUsd(price)}`;
+      return `First run sets trailing high to ${formatUsdPrice(price)}`;
     }
     if (price > high) {
-      return `New peak — raises trailing high to ${formatUsd(price)}`;
+      return `New peak — raises trailing high to ${formatUsdPrice(price)}`;
     }
     const dropBps = ((high - price) * 10_000n) / high;
-    return `-${formatCompact(dropBps, 2)}% from ${formatUsd(high)} high`;
+    return `-${formatCompact(dropBps, 2)}% from ${formatUsdPrice(high)} high`;
   }, [requirements.needsTrailingHigh, scenario.price, scenario.trailingHigh]);
 
   const inactivityReadout = useMemo(
@@ -332,7 +327,7 @@ export function WorkflowSimulator({
               {requirements.needsActor && (
                 <Field
                   label="Sender wallet address"
-                  hint="Address that sent the incoming USDC payment."
+                  hint="Payments from the workflow owner are ignored."
                 >
                   {(ids) => (
                     <input
@@ -419,11 +414,8 @@ export function WorkflowSimulator({
                 </Field>
               )}
 
-              {requirements.needsVaultUsdc && (
-                <Field
-                  label="Vault USDC balance"
-                  hint="Current USDC held in your Vault before refill."
-                >
+              {(requirements.needsVaultUsdc || requirements.supportsSellProceeds) && (
+                <Field label="Vault USDC balance" hint="USDC held in the Vault before this run.">
                   {(ids) => (
                     <input
                       className="app-input"
@@ -432,6 +424,23 @@ export function WorkflowSimulator({
                       placeholder="2"
                       aria-describedby={ids.hint}
                       onChange={(event) => setField('vaultUsdcBalance', event.target.value)}
+                    />
+                  )}
+                </Field>
+              )}
+
+              {requirements.supportsSellProceeds && (
+                <Field
+                  label="Estimated USDC received from sale"
+                  hint="Enter the expected swap output to check whether it covers the next action."
+                >
+                  {(ids) => (
+                    <input
+                      className="app-input"
+                      value={scenario.sellProceedsUsdc}
+                      inputMode="decimal"
+                      aria-describedby={ids.hint}
+                      onChange={(event) => setField('sellProceedsUsdc', event.target.value)}
                     />
                   )}
                 </Field>

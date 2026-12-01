@@ -775,9 +775,12 @@ export function validateWorkflowV2Program(
   }
 }
 
-export function toProgram(draft: V2Draft, options?: { vault?: Address }): WorkflowV2Program {
+export function toProgram(
+  draft: V2Draft,
+  options?: { vault?: Address; simulation?: boolean },
+): WorkflowV2Program {
   const title = draft.title.trim();
-  if (!title || new TextEncoder().encode(title).length > 80)
+  if (!options?.simulation && (!title || new TextEncoder().encode(title).length > 80))
     throw new Error('Enter a workflow name of up to 80 bytes.');
   let hasPaymentFrom = false;
   function build(path: DraftPath): WorkflowV2Branch {
@@ -838,7 +841,12 @@ export function toProgram(draft: V2Draft, options?: { vault?: Address }): Workfl
     originChain: draft.originChain,
     trigger: draft.trigger,
     interval: Number(interval),
-    expires: readField(workflowGuardrailFields.expires, draft.expires),
+    expires: readField(
+      options?.simulation
+        ? { ...workflowGuardrailFields.expires, future: false }
+        : workflowGuardrailFields.expires,
+      draft.expires,
+    ),
     source:
       draft.trigger === T.transfer
         ? account(draft.source, 'a source token address', true)

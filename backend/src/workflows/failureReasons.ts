@@ -31,6 +31,21 @@ const reasons = new Map<string, FailureReason>([
     toFunctionSelector('WeeklyBudgetExceeded()'),
     { message: 'Run would exceed the weekly spending budget', recovery: 'limits' },
   ],
+  [
+    toFunctionSelector('StaleBudget()'),
+    {
+      message: 'The approved weekly budget changed before settlement. Review the current limits.',
+      recovery: 'limits',
+    },
+  ],
+  [
+    toFunctionSelector('SettlementInterrupted()'),
+    { message: 'Settlement was interrupted before the Vault completed the workflow.' },
+  ],
+  [
+    toFunctionSelector('Unauthorized()'),
+    { message: 'The caller is no longer authorized to settle this workflow.' },
+  ],
   [toFunctionSelector('InvalidMarket()'), { message: 'The configured market is unavailable.' }],
   [
     toFunctionSelector('OracleUnavailable()'),
@@ -93,4 +108,4 @@ const reasons = new Map<string, FailureReason>([
 ]);
 
 export const workflowV2FailureReason = (reason: string): FailureReason =>
-  reasons.get(reason) ?? { message: 'Settlement returned a contract error.' };
+  reasons.get(reason.toLowerCase()) ?? { message: 'Settlement returned a contract error.' };

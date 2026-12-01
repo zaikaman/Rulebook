@@ -39,6 +39,8 @@ export const workflowV2RunStatusSchema = z.enum([
   'in grace period',
 ]);
 
+export const workflowV2ReconciliationSeconds = 5 * 60;
+
 export const workflowV2RunProofSchema = z.object({
   id: workflowIdSchema,
   chain: fundsChainIdSchema,
@@ -50,6 +52,7 @@ export const workflowV2RunProofSchema = z.object({
   destinationTransaction: workflowIdSchema.nullable(),
   expiresAt: z.number().int().nonnegative().safe(),
   status: workflowV2RunStatusSchema,
+  outcomeUnconfirmed: z.boolean().optional(),
   path: z.number().int().nonnegative().nullable(),
   reason: z.string().nullable(),
 });

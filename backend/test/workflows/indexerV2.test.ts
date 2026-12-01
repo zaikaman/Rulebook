@@ -58,13 +58,26 @@ interface FakeDbOptions {
   accounts?: Record<number, Address[]>;
 }
 
+function recordBatch(
+  upserts: Array<{ table: string; rows: unknown[] }>,
+  parsed: Record<string, unknown>,
+) {
+  upserts.push({
+    table: 'workflow_v2_cursors',
+    rows: [
+      { deployment: parsed.p_deployment, chain: parsed.p_chain, block_number: parsed.p_block },
+    ],
+  });
+  const events = parsed.p_events as Record<string, unknown[]>;
+  const tables: Record<string, string> = { listings: 'market_listings', rebinds: 'agent_rebounds' };
+  for (const [name, rows] of Object.entries(events)) {
+    if (rows.length) upserts.push({ table: `workflow_v2_${tables[name] ?? name}`, rows });
+  }
+  return Response.json(true);
+}
+
 function createFakeDb(options: FakeDbOptions = {}) {
   const upserts: Array<{ table: string; rows: unknown[] }> = [];
-  const updates: Array<{
-    table: string;
-    body: Record<string, unknown>;
-    filters: Record<string, string>;
-  }> = [];
   const accountPages: Array<{ chain: number; offset: number; limit: number }> = [];
 
   const db = createClient('https://database.example', 'fixture-key', {
@@ -77,20 +90,7 @@ function createFakeDb(options: FakeDbOptions = {}) {
         if (method === 'POST') {
           const rawBody = typeof init?.body === 'string' ? init.body : '[]';
           const parsed = JSON.parse(rawBody);
-          const rows = Array.isArray(parsed) ? parsed : [parsed];
-          upserts.push({ table, rows });
-          return Response.json(rows, { status: 201 });
-        }
-
-        if (method === 'PATCH') {
-          const rawBody = typeof init?.body === 'string' ? init.body : '{}';
-          const body = JSON.parse(rawBody) as Record<string, unknown>;
-          const filters: Record<string, string> = {};
-          url.searchParams.forEach((value, key) => {
-            filters[key] = value;
-          });
-          updates.push({ table, body, filters });
-          return Response.json([]);
+          if (table === 'workflow_v2_apply_indexer_batch') return recordBatch(upserts, parsed);
         }
 
         if (table === 'workflow_v2_cursors') {
@@ -116,7 +116,7 @@ function createFakeDb(options: FakeDbOptions = {}) {
     },
   });
 
-  return { db, upserts, updates, accountPages };
+  return { db, upserts, accountPages };
 }
 
 interface GetLogsCall {
@@ -445,7 +445,7 @@ describe('WorkflowV2Indexer', () => {
   );
 
   it('halves block ranges on RPC log errors and rewinds cursor when a reorg is detected', async () => {
-    const deletes: string[] = [];
+    const rewinds: unknown[] = [];
     const upserts: Array<{ table: string; rows: unknown[] }> = [];
     const staleHash = hash('a');
     const canonicalHash = hash('b');
@@ -455,15 +455,11 @@ describe('WorkflowV2Indexer', () => {
           const url = new URL(String(input));
           const table = url.pathname.split('/').pop() ?? '';
           const method = (init?.method ?? 'GET').toUpperCase();
-          if (method === 'DELETE') {
-            deletes.push(table);
-            return Response.json([]);
-          }
           if (method === 'POST') {
             const parsed = JSON.parse(typeof init?.body === 'string' ? init.body : '[]');
-            const rows = Array.isArray(parsed) ? parsed : [parsed];
-            upserts.push({ table, rows });
-            return Response.json(rows, { status: 201 });
+            if (table === 'workflow_v2_apply_indexer_batch') return recordBatch(upserts, parsed);
+            if (table === 'workflow_v2_rewind') rewinds.push(parsed);
+            return Response.json(true);
           }
           if (table === 'workflow_v2_cursors') {
             const chain = Number((url.searchParams.get('chain') ?? '').replace(/^eq\./, ''));
@@ -513,21 +509,9 @@ describe('WorkflowV2Indexer', () => {
 
     await indexer.syncOnce();
 
-    expect(deletes).toContain('workflow_v2_outcomes');
-    expect(deletes).not.toContain('workflow_v2_market_listings');
-    expect(deletes).not.toContain('workflow_v2_runs');
-    const rewoundCursor = upserts
-      .filter((item) => item.table === 'workflow_v2_cursors')
-      .flatMap(
-        (item) =>
-          item.rows as Array<{ chain: number; block_number: number; block_hash: string | null }>,
-      )
-      .find((row) => row.chain === UNICHAIN_SEPOLIA_CHAIN_ID);
-    expect(rewoundCursor).toMatchObject({
-      chain: UNICHAIN_SEPOLIA_CHAIN_ID,
-      block_number: 226,
-      block_hash: null,
-    });
+    expect(rewinds).toMatchObject([
+      { p_chain: UNICHAIN_SEPOLIA_CHAIN_ID, p_block: 226, p_expected_hash: staleHash },
+    ]);
     const lasnaCursor = upserts
       .filter((item) => item.table === 'workflow_v2_cursors')
       .flatMap(
@@ -538,8 +522,8 @@ describe('WorkflowV2Indexer', () => {
     expect(lasnaCursor?.block_number).toBeLessThanOrEqual(220);
   });
 
-  it('rewinds runs and market listings without outcomes on an automation-chain reorg', async () => {
-    const deletes: string[] = [];
+  it('scopes an automation-chain rewind to its own cursor', async () => {
+    const rewinds: unknown[] = [];
     const staleHash = hash('c');
     const canonicalHash = hash('d');
     const db = createClient('https://database.example', 'fixture-key', {
@@ -548,14 +532,10 @@ describe('WorkflowV2Indexer', () => {
           const url = new URL(String(input));
           const table = url.pathname.split('/').pop() ?? '';
           const method = (init?.method ?? 'GET').toUpperCase();
-          if (method === 'DELETE') {
-            deletes.push(table);
-            return Response.json([]);
-          }
           if (method === 'POST') {
             const parsed = JSON.parse(typeof init?.body === 'string' ? init.body : '[]');
-            const rows = Array.isArray(parsed) ? parsed : [parsed];
-            return Response.json(rows, { status: 201 });
+            if (table === 'workflow_v2_rewind') rewinds.push(parsed);
+            return Response.json(true);
           }
           if (table === 'workflow_v2_cursors') {
             const chain = Number((url.searchParams.get('chain') ?? '').replace(/^eq\./, ''));
@@ -597,10 +577,9 @@ describe('WorkflowV2Indexer', () => {
 
     await indexer.syncOnce();
 
-    expect(deletes).toEqual(
-      expect.arrayContaining(['workflow_v2_runs', 'workflow_v2_market_listings']),
-    );
-    expect(deletes).not.toContain('workflow_v2_outcomes');
+    expect(rewinds).toMatchObject([
+      { p_chain: LASNA_CHAIN_ID, p_expected_block: 200, p_expected_hash: staleHash },
+    ]);
   });
 
   it('decodes origin_chain and trigger when indexing Published marketplace listings', async () => {
@@ -680,11 +659,11 @@ describe('WorkflowV2Indexer', () => {
     });
   });
 
-  it('updates workflow_v2_accounts.agent when a known Vault emits AgentRebound', async () => {
+  it('journals AgentRebound with the batch that advances the cursor', async () => {
     const vault = addr(55);
     const oldAgent = addr(56);
     const nextAgent = addr(57);
-    const { db, upserts, updates } = createFakeDb({
+    const { db, upserts } = createFakeDb({
       cursors: {
         [LASNA_CHAIN_ID]: 100,
         [UNICHAIN_SEPOLIA_CHAIN_ID]: 205,
@@ -726,16 +705,8 @@ describe('WorkflowV2Indexer', () => {
 
     await indexer.syncOnce();
 
-    expect(updates).toEqual([
-      {
-        table: 'workflow_v2_accounts',
-        body: { agent: nextAgent.toLowerCase() },
-        filters: {
-          deployment: `eq.${workflowDeploymentKey(LASNA_CHAIN_ID, LASNA_FACTORY)}`,
-          chain: `eq.${UNICHAIN_SEPOLIA_CHAIN_ID}`,
-          address: `eq.${vault.toLowerCase()}`,
-        },
-      },
+    expect(upserts.find((record) => record.table === 'workflow_v2_agent_rebounds')?.rows).toEqual([
+      { vault, previous_agent: oldAgent, next_agent: nextAgent, block_number: 206, log_index: 0 },
     ]);
     expect(upserts.filter((item) => item.table === 'workflow_v2_outcomes')).toHaveLength(0);
   });

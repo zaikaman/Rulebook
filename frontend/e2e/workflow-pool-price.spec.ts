@@ -91,6 +91,12 @@ test('reads live pool reserves and applies relative price presets across trading
 test('shows the pool used by price and transfer triggers in the canvas condition inspector', async ({
   page,
 }) => {
+  const consoleErrors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error' && message.text().includes('onChange')) {
+      consoleErrors.push(message.text());
+    }
+  });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${FIXTURE_FRONTEND_URL}/workflows/new`);
 
@@ -118,6 +124,12 @@ test('shows the pool used by price and transfer triggers in the canvas condition
   const inspector = page.getByRole('complementary', { name: 'Workflow inspector' });
   const editorExpiry = inspector.getByLabel('Expires at (optional)');
   await expect(editorExpiry).toHaveValue('2040-07-01T18:30');
+  await editorExpiry.press('Backspace');
+  await expect(editorExpiry).toHaveValue('');
+  await editorExpiry.press('0');
+  await editorExpiry.press('7');
+  await expect(editorExpiry).toHaveValue('2040-07-01T18:30');
+  expect(consoleErrors).toEqual([]);
 
   await editorExpiry.fill('2040-07-01T19:45:21');
   await page.reload();

@@ -35,7 +35,7 @@ For a hosted mainnet release, verify and promote the staged mainnet deployment r
 
 Supabase stores the indexer’s chain-derived activity and cursors alongside application records. The indexer can rebuild chain-derived activity from configured contract start blocks. Back up workflow archive events, Telegram accounts and preferences, and assistant conversations. Those application records exist in the database and cannot be recovered by replaying the chains.
 
-Apply tracked SQL migrations with `npm run migrate -w backend`, using the target database’s `DATABASE_URL` or `SUPABASE_DB_URL`. Heroku runs the same migration during its release phase. If the hosted database needs a keep-alive, the compiled `node backend/dist/jobs/keepalive.js` job probes `indexer_cursors` using the configured Supabase connection. [Keep-alive source](../../backend/src/jobs/keepalive.ts)
+Apply tracked SQL migrations with `npm run migrate -w backend`, using the target database’s `DATABASE_URL` or `SUPABASE_DB_URL`. Heroku runs the same migration during its release phase.
 
 ## If a release fails
 

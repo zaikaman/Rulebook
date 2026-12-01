@@ -92,9 +92,18 @@ test('?network= query parameter scopes the session without mutating localStorage
   );
   await page.goto(`${appUrl}/marketplace?network=testnet`);
   await expect(page.getByTestId('network-mode-testnet')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('navigation').getByRole('link', { name: 'Workflows', exact: true }).click();
+  await expect(page).toHaveURL(/\/workflows\?network=testnet$/);
+  await page.reload();
+  await expect(page.getByTestId('network-mode-testnet')).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => window.localStorage.getItem('rulebook.networkMode'))).toBe(
     'mainnet',
   );
+  await page.goto(appUrl);
+  await page.getByRole('link', { name: 'Inspect live demo' }).click();
+  await expect(page).toHaveURL(/\/workflows\?network=testnet$/);
+  await page.reload();
+  await expect(page.getByTestId('network-mode-testnet')).toHaveAttribute('aria-pressed', 'true');
 
   expect(pageErrors).toEqual([]);
 });

@@ -32,12 +32,10 @@ export async function findLinkedWorkflowChain(
   const agent = await readAgent(owner, undefined, mode);
   if (agent === zeroAddress) return null;
   const autoChain = automationChainFor(mode);
-  let lastError: unknown;
-  let checkedAny = false;
+  const errors: unknown[] = [];
   for (const chain of configuredFundsChains(mode)) {
     try {
       const vault = await readVault(owner, chain);
-      checkedAny = true;
       if (vault === zeroAddress) continue;
       const [linkedVault, linkedAgent] = await Promise.all([
         workflowClient(autoChain).readContract({
@@ -56,10 +54,11 @@ export async function findLinkedWorkflowChain(
         return { agent, vault, chain };
       }
     } catch (cause) {
-      lastError = cause;
+      errors.push(cause);
     }
   }
-  if (!checkedAny && lastError) throw lastError;
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1) throw new AggregateError(errors, 'Could not check all Vault networks.');
   return null;
 }
 

@@ -6,7 +6,7 @@ export type FeeCreditKind = 'watching' | 'execution';
 /** Typical gas per Reactive trigger evaluation (`WorkflowAgentV2.react`). */
 export const WATCHING_ESTIMATED_GAS_PER_RUN = 200_000n;
 
-/** Typical gas per settlement callback on Unichain / Base (below the 850,000 callback cap). */
+/** Typical gas per settlement callback on Unichain / Base (below the 1,200,000 callback cap). */
 export const EXECUTION_ESTIMATED_GAS_PER_RUN = 350_000n;
 
 /** Upper bound for displayed run-count estimates to avoid exaggerated projections at very low gas. */

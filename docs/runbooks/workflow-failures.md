@@ -4,7 +4,7 @@ Open **Workflow health** for the current state and **Activity → Public proof**
 
 ## Credit runs out mid-schedule
 
-**What you see.** Workflow health can show **Blocked by low watching credit** or **Blocked by low execution credit**. When watching stops, a missed tick may leave no Activity entry. When a run was already dispatched and its callback has yet to settle, you may see **Callback pending**, then **Last run unconfirmed** if its deadline passes without a recorded outcome.
+**What you see.** Workflow health shows **Watching fees due** or **Execution fees due** when the corresponding balance has unpaid fees. When watching stops, a missed tick may leave no Activity entry. An already dispatched run can show **Callback pending**, then **Last run unconfirmed** if its deadline passes without a recorded outcome.
 
 **What to do.** Use **Add watching credit** or **Add execution credit** from Workflow health. Watching credit funds the Agent on Reactive with lREACT on Lasna or REACT on Mainnet. Execution credit funds the Vault's callback reserve with ETH on the settlement chain. Clear any outstanding fees and check the next eligible tick. Scheduled runs do not backfill every missed interval. Check any pending run's settlement receipt before sending a replacement transfer or swap. [Funding and reserves](../workflows.md) · [Optional low-credit alerts](telegram-notifications.md)
 
@@ -19,6 +19,10 @@ Open **Workflow health** for the current state and **Activity → Public proof**
 **What you see.** Workflow health shows **Expired** when the signed workflow expiry passes. The Agent retires the workflow when it next processes it after expiry, and the Vault rejects late settlement. Past runs remain in Activity. An individual callback also has its own deadline, so **Last run unconfirmed** can appear while the workflow itself is still active.
 
 **What to do.** To continue, choose **Edit expiry**, set a new date, and complete both activation steps. To stop, leave the workflow expired. Open any in-flight run to check its destination receipt before replacing the action.
+
+## Pausing is unfinished
+
+**Still watching on Lasna** or **Still watching on Reactive Mainnet** means the Vault's spending authorization has been revoked and the Agent is still watching for triggers. Choose **Finish pausing** to stop it from using watching credit.
 
 ## An RPC endpoint is down
 

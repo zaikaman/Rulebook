@@ -1,6 +1,7 @@
 import { formatUnits, zeroAddress, type Address } from 'viem';
 
 import { UNICHAIN_SEPOLIA_CHAIN_ID, type FundsChainId } from './chains.js';
+import { validateWorkflowV2Program } from './workflowV2Draft.js';
 import { readField, workflowFieldSpecs, type WorkflowFieldName } from './workflowFields.js';
 import { readAddressField } from './workflowValidation.js';
 import {
@@ -135,7 +136,9 @@ class RecipeBuilder {
         if (amount > this.program[cap]) this.program[cap] = amount;
       }
     }
-    return { ...this.program, nodes };
+    const program = { ...this.program, nodes };
+    validateWorkflowV2Program(program, { vault: this.vault });
+    return program;
   }
 }
 
@@ -307,7 +310,7 @@ const recipes = {
       b.program.source = b.address('token');
       b.program.subject = b.address('watchedWallet');
       b.program.once = true;
-      return when(check.amountAbove, b.amount('minimumTransferRaw'), alert);
+      return when(check.amountAtLeast, b.amount('minimumTransferRaw'), alert);
     },
   },
 } satisfies Record<string, Recipe>;

@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'react';
+
 import { Field } from './Field.js';
 
 // Keep a partial edit distinct from an intentionally blank optional field.
@@ -41,26 +43,45 @@ export function DateTimeField({
     : value.includes('T')
       ? value
       : '';
+  const inputRef = useRef<HTMLInputElement>(null);
+  const emitted = useRef<string | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    // The browser owns its partially edited segments, which are absent from input.value.
+    if (
+      input &&
+      emitted.current !== value &&
+      (input.value !== localValue || input.validity.badInput)
+    ) {
+      input.value = localValue;
+    }
+    emitted.current = undefined;
+  }, [localValue, value]);
 
   return (
     <Field label={label} hint={hint} error={error}>
       {(ids) => (
         <input
+          ref={inputRef}
           className="app-input"
           type="datetime-local"
           step="any"
-          value={localValue}
           aria-required={!optional || undefined}
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={[ids.hint, ids.error].filter(Boolean).join(' ') || undefined}
           onInput={(event) => {
             const input = event.currentTarget;
+            function emit(next: string) {
+              emitted.current = next;
+              onChange(next);
+            }
             if (input.validity.badInput) {
-              onChange(incompleteDateTime);
+              emit(incompleteDateTime);
               return;
             }
             if (!input.value) {
-              onChange('');
+              emit('');
               return;
             }
             // Keep the stored instant when the browser emits the same wall time during a DST overlap.
@@ -71,7 +92,7 @@ export function DateTimeField({
             );
             const date = new Date(isoValue);
             // Preserve invalid input for correction, including times skipped by a DST transition.
-            onChange(
+            emit(
               Number.isFinite(date.getTime()) && localDateTime(date) === input.value
                 ? String(date.getTime() / 1_000)
                 : input.value,

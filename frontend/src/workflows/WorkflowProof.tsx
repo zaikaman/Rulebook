@@ -6,6 +6,7 @@ import {
   networkModeForChain,
   REACTIVE_MAINNET_CHAIN_ID,
   workflowIdSchema,
+  workflowV2ReconciliationSeconds,
   workflowV2RunProofSchema,
   type WorkflowV2RunProof,
 } from '@rulebook/shared';
@@ -83,7 +84,7 @@ export function WorkflowProofLookup() {
     automationName === 'Reactive Mainnet' ? 'Reactive Mainnet decision' : 'Lasna decision';
   const proofGuide = proofGuideFor(automationName);
   const recentRuns = useQuery(
-    recentVerifiedRunsQuery(mode, 5, !isMainnet && isDeploymentConfigured),
+    recentVerifiedRunsQuery(mode, isMainnet ? 12 : 5, isDeploymentConfigured),
   );
   const runs = recentRuns.data ?? [];
   const runTimingQueries = useQueries({
@@ -315,10 +316,14 @@ export function WorkflowProofLookup() {
         </Panel>
       )}
 
-      {!isMainnet && isDeploymentConfigured && (
+      {isDeploymentConfigured && (
         <RunProofPanel
           title="Recent verified runs"
-          description="Open a settled run from the public testnet demo account to inspect its origin, decision, settlement, and block-level timing."
+          description={
+            isMainnet
+              ? 'Open a published Mainnet run to inspect its origin, decision, settlement, and block-level timing.'
+              : 'Open a settled run from the public testnet demo account to inspect its origin, decision, settlement, and block-level timing.'
+          }
           badgeLabel="No wallet required"
           items={recentItems}
           loading={recentRuns.isPending}
@@ -351,8 +356,7 @@ export function WorkflowProof() {
       // The indexer can still reconcile a delayed settlement after the run window ends.
       if (
         data?.status === 'expired' &&
-        !data.destinationTransaction &&
-        Date.now() < data.expiresAt * 1000 + 5 * 60_000
+        Date.now() < (data.expiresAt + workflowV2ReconciliationSeconds) * 1_000
       )
         return 12_000;
       return false;
@@ -363,7 +367,7 @@ export function WorkflowProof() {
     <section className="app-page">
       <PageHeading
         title="Workflow run proof"
-        description="Chain records indexed from the configured Rulebook deployment."
+        description="Chain records from the configured Rulebook deployment."
         aside={
           <div className="rb-action-row">
             {proof.data && proof.data.status !== 'confirmed' && (
@@ -428,7 +432,8 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
     withNetworkQuery(`${appRoutes.runs}/${run.id}`, runMode, true),
     window.location.origin,
   ).href;
-  const provisionalExpiry = run.status === 'expired' && !run.destinationTransaction;
+  const provisionalExpiry =
+    run.status === 'expired' && (run.outcomeUnconfirmed || !run.destinationTransaction);
   const automationChain = automationChainFor(runMode);
   const steps = [
     { label: 'Origin event', chain: run.originChain, hash: run.originTransaction },
@@ -442,7 +447,11 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
     },
     { label: 'Settlement', chain: run.chain, hash: run.destinationTransaction },
   ];
-  const statusLabel = provisionalExpiry ? 'Settlement window elapsed' : run.status;
+  const statusLabel = provisionalExpiry
+    ? 'Settlement window elapsed'
+    : run.outcomeUnconfirmed
+      ? 'Awaiting Vault outcome'
+      : run.status;
   const tone = statusTone(run.status, provisionalExpiry);
   const recorded = steps.filter(({ hash }) => hash && hash !== zeroHash).length;
   const telemetryQueries = useQueries({

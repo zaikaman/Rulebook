@@ -22,7 +22,7 @@ A separate payer sent **1.20 USDC** to a Rulebook Vault on Unichain Mainnet. Rea
 
 Match the origin transaction and log index to the Agent's `Dispatched` event, then match its run ID to the Vault's confirmed `Outcome`. The USDC `Transfer` in the callback receipt records the payout. Run ID `0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca`. [Deployed Agent](https://reactscan.net/address/0x68F69958dadd623D451aa7F0E3039a212Da3f275) · [Deployed Vault](https://uniscan.xyz/address/0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0) · [Full evidence record](docs/submission-evidence.md#mainnet-income-sweep)
 
-Run `npm run verify:evidence` after `npm ci` to recheck all six release smoke runs through public RPCs without a wallet or API key. [Receipt verifier](#verify-the-mainnet-release-receipts)
+Run `npm run verify:evidence` after `npm ci` to recheck all seven published Mainnet runs through public RPCs without a wallet or API key. [Receipt verifier](#verify-the-mainnet-release-receipts)
 
 ## Judge walkthrough
 
@@ -207,13 +207,13 @@ npm run dev
 
 ## Verification
 
-The standard suites list **644 test cases** as of November 29, 2026 (revision `5e65143`). The snapshot counts discovered cases, including each fuzz test once per test function. Foundry's separate mainnet fork suite is excluded.
+The standard suites list **659 test cases** as of December 1, 2026. The snapshot counts each Foundry fuzz or invariant test once. The separate Mainnet fork suite is excluded.
 
-| Suite      | Cases | What it checks                                                                                                                                               | Run from the repository root |
-| ---------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
-| Foundry    |   201 | Trigger dispatch, Vault authorization, replay protection, settlement, and weekly budgets. [Contract tests](contracts/test/)                                  | `npm test -w contracts`      |
-| Vitest     |   361 | 58 shared cases for recipes and program encoding, 155 backend cases for indexing and proof reads, and 148 frontend cases for builder and workspace behavior. | `npm test`                   |
-| Playwright |    82 | Runs Chromium on a local Anvil setup for onboarding, building and simulating a workflow, and inspecting execution proof. [Browser tests](frontend/e2e/)      | `npx playwright test`        |
+| Suite      | Cases | What it checks                                                                                                                                                            | Run from the repository root |
+| ---------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Foundry    |   201 | Trigger dispatch, Vault authorization, replay protection, settlement, and weekly budgets. [Contract tests](contracts/test/)                                               | `npm test -w contracts`      |
+| Vitest     |   376 | 63 shared cases for recipes, simulation, and program encoding, 164 backend cases for indexing and proof reads, and 149 frontend cases for builder and workspace behavior. | `npm test`                   |
+| Playwright |    82 | Runs Chromium on a local Anvil setup for onboarding, building and simulating a workflow, and inspecting execution proof. [Browser tests](frontend/e2e/)                   | `npx playwright test`        |
 
 Run `npm run verify` for the full repository gate, including Solidity coverage. To focus on what judges see in the walkthrough, run the simulator and verification browser specs.
 

@@ -68,9 +68,13 @@ function mainnetDbFixture() {
         const method = (init?.method ?? 'GET').toUpperCase();
         if (method === 'POST') {
           const parsed = JSON.parse(typeof init?.body === 'string' ? init.body : '[]');
-          const rows = Array.isArray(parsed) ? parsed : [parsed];
-          upserts.push({ table, rows });
-          return Response.json(rows, { status: 201 });
+          if (table === 'workflow_v2_apply_indexer_batch') {
+            upserts.push({
+              table: 'workflow_v2_cursors',
+              rows: [{ deployment: parsed.p_deployment, chain: parsed.p_chain }],
+            });
+          }
+          return Response.json(true);
         }
         if (table === 'workflow_v2_cursors') return Response.json(null);
         return Response.json([]);
@@ -238,6 +242,154 @@ describe('dual mode & mainnet backend support', () => {
         telegram_claim_funding: Array<{ agent: string; vault: string | null }>;
       }>(`select telegram_claim_funding('mainnet-deploy', ${UNICHAIN_MAINNET_CHAIN_ID}, 5)`);
       expect(claimedUni.rows[0]?.telegram_claim_funding[0]?.vault).toBe('vault-main-uni');
+
+      const emptyEvents = {
+        accounts: [],
+        listings: [],
+        unpublished: [],
+        rebinds: [],
+        activations: [],
+        runs: [],
+        outcomes: [],
+      };
+      const batch = (
+        chain: number,
+        expectedBlock: number | null,
+        expectedHash: string | null,
+        block: number,
+        hash: string,
+        events: Record<string, unknown>,
+      ) =>
+        db.query<{ applied: boolean }>(
+          'select workflow_v2_apply_indexer_batch($1,$2,$3,$4,$5,$6,null,$7) as applied',
+          [
+            'mainnet-deploy',
+            chain,
+            expectedBlock,
+            expectedHash,
+            block,
+            hash,
+            { ...emptyEvents, ...events },
+          ],
+        );
+      const settle = UNICHAIN_MAINNET_CHAIN_ID;
+      const rebound = {
+        vault: 'vault-main-uni',
+        block_number: 60,
+        log_index: 0,
+        previous_agent: 'agent-main',
+        next_agent: 'agent-rebound',
+      };
+      expect(
+        (
+          await batch(settle, null, null, 70, 'fork', {
+            rebinds: [rebound],
+            accounts: [
+              {
+                address: 'orphan-vault',
+                owner: 'new-owner',
+                agent: 'new-agent',
+                created_block: 65,
+              },
+            ],
+          })
+        ).rows,
+      ).toEqual([{ applied: true }]);
+      expect((await batch(settle, null, null, 70, 'fork', {})).rows).toEqual([{ applied: false }]);
+      expect(
+        (
+          await db.query(
+            "select id, status, destination_transaction from workflow_v2_activity where id = 'run-main'",
+          )
+        ).rows,
+      ).toEqual(activity.rows);
+      expect(
+        (await db.query("select run_id from telegram_workflow_outcomes where run_id = 'run-main'"))
+          .rows,
+      ).toEqual([{ run_id: 'run-main' }]);
+      expect(
+        (
+          await db.query(
+            `select workflow_v2_rewind('mainnet-deploy', ${settle}, 70, 'fork', 55, 0) as applied`,
+          )
+        ).rows,
+      ).toEqual([{ applied: true }]);
+      expect(
+        (await db.query("select agent from workflow_v2_accounts where address = 'vault-main-uni'"))
+          .rows,
+      ).toEqual([{ agent: 'agent-main' }]);
+      expect(
+        (
+          await batch(settle, 55, null, 70, 'canonical', {
+            accounts: [
+              {
+                address: 'canonical-vault',
+                owner: 'new-owner',
+                agent: 'new-agent',
+                created_block: 66,
+              },
+            ],
+          })
+        ).rows,
+      ).toEqual([{ applied: true }]);
+      expect(
+        (await db.query("select address from workflow_v2_accounts where owner = 'new-owner'")).rows,
+      ).toEqual([{ address: 'canonical-vault' }]);
+
+      const auto = REACTIVE_MAINNET_CHAIN_ID;
+      const listing = {
+        chain: settle,
+        id: '1',
+        owner: 'owner-main',
+        agent: 'agent-main',
+        workflow_id: 'wf-main',
+        program_hash: 'hash-m',
+        program: 'program',
+        title: 'Mainnet DCA',
+        description: 'DCA',
+        block_number: 40,
+        log_index: 0,
+      };
+      await batch(auto, null, null, 50, 'base', { listings: [listing] });
+      await batch(auto, 50, 'base', 70, 'fork', { unpublished: [{ id: '1', block_number: 60 }] });
+      expect(
+        (await db.query("select visible from workflow_v2_market_listings where id = '1'")).rows,
+      ).toEqual([{ visible: false }]);
+      await db.query(`select workflow_v2_rewind('mainnet-deploy', ${auto}, 70, 'fork', 55, 0)`);
+      expect(
+        (await db.query("select visible from workflow_v2_market_listings where id = '1'")).rows,
+      ).toEqual([{ visible: true }]);
+      await db.exec(
+        `update workflow_v2_cursors set legacy_block_number = 68 where deployment = 'mainnet-deploy' and chain = ${settle}`,
+      );
+      expect(
+        (
+          await db.query(
+            `select workflow_v2_rewind('mainnet-deploy', ${settle}, 70, 'canonical', 55, 10) as applied`,
+          )
+        ).rows,
+      ).toEqual([{ applied: true }]);
+      expect(
+        (
+          await db.query(
+            `select block_number from workflow_v2_cursors where deployment = 'mainnet-deploy' and chain = ${settle}`,
+          )
+        ).rows,
+      ).toEqual([{ block_number: 10 }]);
+      expect(
+        (
+          await db.query(
+            `select address from workflow_v2_accounts where deployment = 'mainnet-deploy' and chain = ${settle}`,
+          )
+        ).rows,
+      ).toEqual([]);
+      expect(
+        (
+          await db.query(
+            "select has_table_privilege('service_role', 'workflow_v2_agent_rebounds', 'INSERT') as can_record",
+          )
+        ).rows,
+      ).toEqual([{ can_record: true }]);
     } finally {
       await db.close();
     }

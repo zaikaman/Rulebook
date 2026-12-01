@@ -189,7 +189,8 @@ export class AssistantService {
       .select('nonce', { head: true })
       .limit(0)
       .abortSignal(databaseTimeout());
-    return !error;
+    if (error) throw error;
+    return true;
   }
 
   async challenge(

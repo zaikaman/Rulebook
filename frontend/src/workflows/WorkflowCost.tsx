@@ -19,10 +19,10 @@ import {
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Link } from 'react-router';
 import { formatEther, formatGwei } from 'viem';
-import { useAccount } from 'wagmi';
 
 import { NetworkBadge } from '@/components/NetworkBadge';
 import { PageHeading } from '@/components/chrome/PageHeading';
+import { useDemoMode } from '@/lib/demoMode';
 import { useNetworkMode, withNetworkQuery } from '@/lib/networkMode';
 import { appRoutes } from '@/lib/routes';
 import { creditFaucetFor, usdcFaucetFor, type TestnetFaucetInfo } from '@/lib/testnetTokens';
@@ -51,9 +51,9 @@ const factorRows = [
 
 export function WorkflowCost() {
   const { mode } = useNetworkMode();
-  const { address } = useAccount();
+  const { viewOwner } = useDemoMode();
   const workflowCredits = workflowCreditsFor(mode);
-  const credits = useWorkflowCredits(address);
+  const credits = useWorkflowCredits(viewOwner);
   const prices = useChainGasPrices(
     workflowCredits.map(({ chain }) => chain),
     mode,
@@ -109,7 +109,7 @@ export function WorkflowCost() {
             const creditBalance = creditQuery?.data;
             const hasAccountBalance = creditBalance !== null && creditBalance !== undefined;
             const creditCheckFailed = Boolean(
-              address && creditQuery?.isError && !hasAccountBalance,
+              viewOwner && creditQuery?.isError && !hasAccountBalance,
             );
             const faucet = mode === 'testnet' ? creditFaucetFor(chain) : undefined;
             const gasAssumption = estimatedGasPerRunLabel(kind);

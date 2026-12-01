@@ -2,21 +2,17 @@ import { formatUnits, parseUnits, zeroAddress, type Address } from 'viem';
 
 import {
   actions,
-  actionDecimals,
   checkDecimals,
   checks,
-  checkThresholdRules,
-  checkUpperRules,
   readWeeklyLimit,
-  stepAmountRules,
+  toProgram,
   type ActionCode,
   type CheckCode,
   type DraftPath,
   type TriggerCode,
   type V2Draft,
 } from './workflowV2Draft.js';
-import { readAddressField, readAmountField } from './workflowValidation.js';
-import { workflowGuardrailFields } from './workflowFields.js';
+import { readAddressField } from './workflowValidation.js';
 import {
   workflowV2Action as A,
   workflowV2Check as C,
@@ -31,12 +27,14 @@ const ZERO_ADDRESS = zeroAddress;
 export interface WorkflowV2SimulationInput {
   readonly observedAmount?: bigint;
   readonly actor?: Address;
+  readonly owner?: Address;
   readonly price?: bigint;
   readonly previousPrice?: bigint;
   readonly trailingHigh?: bigint;
   readonly referencePrice?: bigint;
   readonly vaultUsdcBalance?: bigint;
   readonly vaultWethBalance?: bigint;
+  readonly sellProceedsUsdc?: bigint;
   readonly ownerUsdcBalance?: bigint;
   readonly ownerUsdcAllowance?: bigint;
   readonly inactiveSeconds?: bigint;
@@ -80,6 +78,7 @@ export type SimulationReason =
   | 'expired'
   | 'in_grace_period'
   | 'zero_amount'
+  | 'owner_payment'
   | 'no_longer_eligible'
   | 'insufficient_refill_allowance'
   | 'insufficient_owner_balance'
@@ -126,6 +125,7 @@ export interface WorkflowV2DraftScenario {
   readonly trailingHigh: string;
   readonly referencePrice: string;
   readonly vaultUsdcBalance: string;
+  readonly sellProceedsUsdc: string;
   readonly inactiveSeconds: string;
   readonly inactivityGraceElapsed: boolean;
   readonly usdcWeeklySpent: string;
@@ -141,6 +141,7 @@ export const emptySimulationScenario = (): WorkflowV2DraftScenario => ({
   trailingHigh: '',
   referencePrice: '',
   vaultUsdcBalance: '',
+  sellProceedsUsdc: '',
   inactiveSeconds: '',
   inactivityGraceElapsed: false,
   usdcWeeklySpent: '',
@@ -158,6 +159,7 @@ export interface SimulationFieldRequirements {
   readonly needsReferencePrice: boolean;
   readonly defaultReferencePrice?: string;
   readonly needsVaultUsdc: boolean;
+  readonly supportsSellProceeds: boolean;
   readonly needsInactivity: boolean;
   readonly hasInactivityPayout: boolean;
   readonly hasUsdcSpend: boolean;
@@ -192,10 +194,10 @@ function formatCompactUnits(value: bigint, decimals: number): string {
   return raw.replace(/\.?0+$/, '');
 }
 
-function formatUsdPrice(value: bigint): string {
+export function formatUsdPrice(value: bigint): string {
   const raw = formatCompactUnits(value, 18);
   const [whole, fraction] = raw.split('.');
-  const formattedWhole = Number(whole).toLocaleString('en-US');
+  const formattedWhole = BigInt(whole ?? '0').toLocaleString('en-US');
   return fraction ? `$${formattedWhole}.${fraction}` : `$${formattedWhole}`;
 }
 
@@ -414,6 +416,50 @@ function evaluateCondition(
 /**
  * Mirrors `WorkflowVaultV2.settle` / `_evaluate` / `_actions` client-side using exact `bigint` math.
  */
+function unmatchedResult(
+  program: Pick<WorkflowV2Program, 'usdcCap' | 'wethCap'>,
+  input: WorkflowV2SimulationInput = {},
+) {
+  return {
+    leafIndex: null,
+    trace: [],
+    actions: [],
+    totalUsdcSpent: 0n,
+    totalWethSpent: 0n,
+    usdcCap: program.usdcCap,
+    wethCap: program.wethCap,
+    weeklyBudget: buildWeeklySnapshot(input, 0n, 0n),
+    wouldClose: false,
+    missingFields: [],
+  };
+}
+
+function triggerRejection(program: WorkflowV2Program, input: WorkflowV2SimulationInput) {
+  if (
+    ((program.trigger === T.payment || program.trigger === T.transfer) &&
+      input.observedAmount === 0n) ||
+    (program.trigger === T.price && input.price === 0n)
+  ) {
+    return {
+      reason: 'zero_amount' as const,
+      headline: 'Trigger ignored',
+      detail: 'The Agent ignores transfers and pool price observations with a value of zero.',
+    };
+  }
+  if (
+    program.trigger === T.payment &&
+    input.actor &&
+    input.owner &&
+    input.actor.toLowerCase() === input.owner.toLowerCase()
+  ) {
+    return {
+      reason: 'owner_payment' as const,
+      headline: 'Payment from the workflow owner ignored',
+      detail: 'Send USDC from a different wallet to trigger this workflow.',
+    };
+  }
+}
+
 export function simulateWorkflowV2Program(
   program: WorkflowV2Program,
   input: WorkflowV2SimulationInput = {},
@@ -435,6 +481,15 @@ export function simulateWorkflowV2Program(
       weeklyBudget: buildWeeklySnapshot(input, 0n, 0n),
       wouldClose: false,
       missingFields: [],
+    };
+  }
+
+  const rejectedTrigger = triggerRejection(program, input);
+  if (rejectedTrigger) {
+    return {
+      ...unmatchedResult(program, input),
+      outcome: 'skipped',
+      ...rejectedTrigger,
     };
   }
 
@@ -553,6 +608,7 @@ export function simulateWorkflowV2Program(
         : input.vaultUsdcBalance
       : undefined;
   let runningVaultWeth = input.vaultWethBalance;
+  let unknownSellProceeds = false;
   const usdcLimit = input.weeklyBudget?.usdcLimit ?? 0n;
   const wethLimit = input.weeklyBudget?.wethLimit ?? 0n;
   const usdcSpentBefore = input.weeklyBudget?.usdcSpent ?? 0n;
@@ -695,6 +751,18 @@ export function simulateWorkflowV2Program(
     if (kind === A.send || kind === A.inactivityPayout || kind === A.buy) {
       if (runningVaultUsdc !== undefined) {
         if (runningVaultUsdc < amount) {
+          if (unknownSellProceeds) {
+            return {
+              ...unmatchedResult(program, input),
+              outcome: 'incomplete',
+              reason: 'missing_inputs',
+              headline: 'Enter estimated USDC received from the sale',
+              detail: 'The next action depends on how much USDC the swap adds to the Vault.',
+              leafIndex: cursor,
+              trace,
+              missingFields: ['Estimated USDC received from sale'],
+            };
+          }
           return skipWith(
             'insufficient_vault_balance',
             'Skipped — insufficient Vault USDC balance',
@@ -703,15 +771,19 @@ export function simulateWorkflowV2Program(
         }
         runningVaultUsdc -= amount;
       }
-    } else if (kind === A.sell && runningVaultWeth !== undefined) {
-      if (runningVaultWeth < amount) {
+    } else if (kind === A.sell) {
+      if (runningVaultWeth !== undefined && runningVaultWeth < amount) {
         return skipWith(
           'insufficient_vault_balance',
           'Skipped — insufficient Vault WETH balance',
           `${meta.name} needs ${formatWeth(amount)}, but the Vault only holds ${formatWeth(runningVaultWeth)}.`,
         );
       }
-      runningVaultWeth -= amount;
+      if (runningVaultWeth !== undefined) runningVaultWeth -= amount;
+      if (runningVaultUsdc !== undefined) {
+        if (input.sellProceedsUsdc === undefined) unknownSellProceeds = true;
+        else runningVaultUsdc += input.sellProceedsUsdc;
+      }
     }
 
     resolvedActions.push({
@@ -731,7 +803,7 @@ export function simulateWorkflowV2Program(
     outcome: 'would_execute',
     reason: 'ok',
     headline: `Would execute ${resolvedActions.length} ${resolvedActions.length === 1 ? 'action' : 'actions'}`,
-    detail: `Matched conditions and passed the checks modeled by this dry run: ${summaryNames}.`,
+    detail: `Matched conditions and passed the checks modeled by this dry run: ${summaryNames}.${program.trigger === T.payment && (!input.actor || !input.owner) ? ' Payments sent by the workflow owner are ignored.' : ''}`,
     leafIndex: cursor,
     trace,
     actions: resolvedActions,
@@ -746,13 +818,14 @@ export function simulateWorkflowV2Program(
 }
 
 export function requiredSimulationInputs(draft: V2Draft): SimulationFieldRequirements {
-  let needsActor = false;
-  let needsPrice = false;
+  const needsActor = draft.trigger === T.payment;
+  let needsPrice = draft.trigger === T.price;
   let needsPreviousPrice = false;
   let needsTrailingHigh = false;
   let needsReferencePrice = false;
   let defaultReferencePrice: string | undefined;
   let needsVaultUsdc = false;
+  let supportsSellProceeds = false;
   let needsInactivity = false;
   let hasInactivityPayout = false;
   let hasUsdcSpend = false;
@@ -760,7 +833,10 @@ export function requiredSimulationInputs(draft: V2Draft): SimulationFieldRequire
 
   function visit(path: DraftPath) {
     if ('steps' in path) {
+      let hasSale = false;
       for (const step of path.steps) {
+        if (step.kind === A.sell) hasSale = true;
+        if (hasSale && step.kind === A.send) supportsSellProceeds = true;
         if (step.kind === A.inactivityPayout) hasInactivityPayout = true;
         const asset = actions[step.kind].asset;
         if (asset === 'USDC') hasUsdcSpend = true;
@@ -768,7 +844,6 @@ export function requiredSimulationInputs(draft: V2Draft): SimulationFieldRequire
       }
       return;
     }
-    if (path.check === C.paymentFrom) needsActor = true;
     if (PRICE_CHECKS.has(path.check)) needsPrice = true;
     if (path.check === C.priceRisesThrough || path.check === C.priceFallsThrough) {
       needsPreviousPrice = true;
@@ -804,6 +879,7 @@ export function requiredSimulationInputs(draft: V2Draft): SimulationFieldRequire
     needsReferencePrice,
     defaultReferencePrice,
     needsVaultUsdc,
+    supportsSellProceeds,
     needsInactivity,
     hasInactivityPayout,
     hasUsdcSpend,
@@ -834,395 +910,148 @@ function tryReadOptionalAddress(value: string): Address | undefined | 'invalid' 
 }
 
 /**
- * Evaluates an in-progress builder draft without requiring unrelated activation fields such as
- * title, slippage, or payout recipients. Reports exact missing fields if the traversed path
- * cannot be resolved yet.
+ * Compiles the same program as activation, then traces the scenario with optional live context.
  */
 export function simulateWorkflowV2Draft(
   draft: V2Draft,
   scenario: WorkflowV2DraftScenario,
   nowSeconds = BigInt(Math.floor(Date.now() / 1_000)),
+  context?: { owner?: Address; vault?: Address },
 ): WorkflowV2SimulationResult {
-  const missingFields: string[] = [];
-  const requirements = requiredSimulationInputs(draft);
-
-  const usdcCap = (() => {
-    try {
-      return readAmountField(draft.usdcCap, workflowGuardrailFields.usdcCap);
-    } catch {
-      missingFields.push(workflowGuardrailFields.usdcCap.label);
-      return 0n;
-    }
-  })();
-  const wethCap = (() => {
-    try {
-      return readAmountField(draft.wethCap, workflowGuardrailFields.wethCap);
-    } catch {
-      missingFields.push(workflowGuardrailFields.wethCap.label);
-      return 0n;
-    }
-  })();
-
-  let usdcLimit = 0n;
-  let wethLimit = 0n;
+  let program: WorkflowV2Program;
+  let usdcLimit: bigint;
+  let wethLimit: bigint;
   try {
+    program = toProgram(draft, { simulation: true, vault: context?.vault });
     usdcLimit = readWeeklyLimit(draft.usdcWeeklyBudget, 'USDC');
-  } catch {
-    missingFields.push('Weekly USDC budget');
-  }
-  try {
     wethLimit = readWeeklyLimit(draft.wethWeeklyBudget, 'WETH');
-  } catch {
-    missingFields.push('Weekly WETH budget');
+  } catch (cause) {
+    return {
+      ...unmatchedResult({ usdcCap: 0n, wethCap: 0n }),
+      outcome: 'incomplete',
+      reason: 'invalid_draft',
+      headline: 'Workflow needs configuration',
+      detail: cause instanceof Error ? cause.message : 'Check the workflow settings.',
+    };
   }
 
-  let expires = 0n;
-  try {
-    if (draft.expires.trim()) {
-      expires = readAmountField(draft.expires, {
-        ...workflowGuardrailFields.expires,
-        future: false,
-      });
-    }
-  } catch {
-    missingFields.push(workflowGuardrailFields.expires.label);
+  const requirements = requiredSimulationInputs(draft);
+  const missingFields: string[] = [];
+  function number(value: string, decimals: number, label: string, required = false) {
+    const parsed = tryReadOptionalNumber(value, decimals);
+    if (parsed === 'invalid' || (required && parsed === undefined)) missingFields.push(label);
+    return typeof parsed === 'bigint' ? parsed : undefined;
   }
 
-  let subject: Address = ZERO_ADDRESS;
-  if (draft.subject.trim()) {
-    const parsedSubject = tryReadOptionalAddress(draft.subject);
-    if (parsedSubject === 'invalid') {
-      missingFields.push('Watched wallet address');
-    } else if (parsedSubject) {
-      subject = parsedSubject;
-    }
+  const activeTime =
+    scenario.simulateExpired && program.expires > 0n ? program.expires + 1n : nowSeconds;
+  if (program.expires !== 0n && activeTime > program.expires) {
+    return simulateWorkflowV2Program(program, { nowSeconds: activeTime });
   }
 
-  const parsedObserved = tryReadOptionalNumber(
-    requirements.needsObservedAmount ? scenario.observedAmount : '',
-    draft.trigger === T.payment ? 6 : 0,
-  );
-  const parsedPrice = tryReadOptionalNumber(requirements.needsPrice ? scenario.price : '', 18);
-  const parsedPreviousPrice = tryReadOptionalNumber(
-    requirements.needsPreviousPrice ? scenario.previousPrice : '',
-    18,
-  );
-  const parsedTrailingHigh = tryReadOptionalNumber(
-    requirements.needsTrailingHigh ? scenario.trailingHigh : '',
-    18,
-  );
-  const parsedReferencePrice = tryReadOptionalNumber(
-    requirements.needsReferencePrice ? scenario.referencePrice : '',
-    18,
-  );
-  const parsedVaultUsdc = tryReadOptionalNumber(
-    requirements.needsVaultUsdc ? scenario.vaultUsdcBalance : '',
-    6,
-  );
-  const parsedInactive = tryReadOptionalNumber(
-    requirements.needsInactivity ? scenario.inactiveSeconds : '',
-    0,
-  );
-  const parsedActor = tryReadOptionalAddress(requirements.needsActor ? scenario.actor : '');
-  const parsedUsdcSpent = tryReadOptionalNumber(
+  const amountLabel = draft.trigger === T.payment ? 'Incoming payment (USDC)' : 'Transfer amount';
+  const priceLabel = 'Pool price (USDC per WETH)';
+  const actor = tryReadOptionalAddress(requirements.needsActor ? scenario.actor : '');
+  if (actor === 'invalid') missingFields.push('Sender wallet address');
+  const usdcSpent = number(
     requirements.hasUsdcSpend || requirements.hasUsdcWeeklyBudget ? scenario.usdcWeeklySpent : '',
     6,
+    'Already spent this week (USDC)',
   );
-  const parsedWethSpent = tryReadOptionalNumber(
+  const wethSpent = number(
     requirements.hasWethSpend || requirements.hasWethWeeklyBudget ? scenario.wethWeeklySpent : '',
     18,
+    'Already spent this week (WETH)',
   );
-
-  if (parsedObserved === 'invalid') missingFields.push('Incoming amount');
-  if (parsedPrice === 'invalid') missingFields.push('Pool price');
-  if (parsedPreviousPrice === 'invalid') missingFields.push('Previous pool price');
-  if (parsedTrailingHigh === 'invalid') missingFields.push('Trailing high price');
-  if (parsedReferencePrice === 'invalid') missingFields.push('Baseline / reference price');
-  if (parsedVaultUsdc === 'invalid') missingFields.push('Vault USDC balance');
-  if (parsedInactive === 'invalid') missingFields.push('Inactive time (seconds)');
-  if (parsedActor === 'invalid') missingFields.push('Sender wallet address');
-  if (parsedUsdcSpent === 'invalid') missingFields.push('Already spent this week (USDC)');
-  if (parsedWethSpent === 'invalid') missingFields.push('Already spent this week (WETH)');
-
-  const effectiveNow = scenario.simulateExpired && expires > 0n ? expires + 1n : nowSeconds;
-
-  // Build lenient program nodes preserving exact pre-order DFS indexing matching `diagramV2`.
-  const nodes: {
-    check: number;
-    yes: number;
-    no: number;
-    value: bigint;
-    upper: bigint;
-    actions: WorkflowV2Program['nodes'][number]['actions'];
-  }[] = [];
-  const nodeDraftMap: DraftPath[] = [];
-
-  function buildLenient(path: DraftPath): number {
-    const index = nodes.length;
-    nodeDraftMap.push(path);
-    if ('steps' in path) {
-      nodes.push({
-        check: 0,
-        yes: 0,
-        no: 0,
-        value: 0n,
-        upper: 0n,
-        actions: path.steps.map((step) => {
-          const parsedAmount = actions[step.kind].asset
-            ? tryReadOptionalNumber(step.amount, actionDecimals(step.kind, step.unit))
-            : 0n;
-          const parsedRecipient = actions[step.kind].recipient
-            ? tryReadOptionalAddress(step.recipient)
-            : ZERO_ADDRESS;
-          return {
-            kind: step.kind,
-            unit: step.unit,
-            amount: typeof parsedAmount === 'bigint' ? parsedAmount : 0n,
-            account:
-              parsedRecipient && parsedRecipient !== 'invalid' ? parsedRecipient : ZERO_ADDRESS,
-          };
-        }),
-      });
-      return index;
-    }
-
-    const decimals =
-      checks[path.check].decimals === undefined
-        ? undefined
-        : checkDecimals(path.check, draft.trigger);
-    const parsedValue = decimals === undefined ? 0n : tryReadOptionalNumber(path.value, decimals);
-    const parsedUpper = checks[path.check].upper ? tryReadOptionalNumber(path.upper, 18) : 0n;
-
-    const node = {
-      check: path.check,
-      yes: 0,
-      no: 0,
-      value: typeof parsedValue === 'bigint' ? parsedValue : 0n,
-      upper: typeof parsedUpper === 'bigint' ? parsedUpper : 0n,
-      actions: [] as WorkflowV2Program['nodes'][number]['actions'],
-    };
-    nodes.push(node);
-    node.yes = buildLenient(path.yes);
-    node.no = buildLenient(path.no);
-    return index;
-  }
-
-  buildLenient(draft.root);
-
-  if (missingFields.length > 0) {
-    return {
-      outcome: 'incomplete',
-      reason: 'missing_inputs',
-      headline: 'Check input formatting',
-      detail: `Fix or finish ${missingFields.join(', ')} to run the simulation.`,
-      leafIndex: null,
-      trace: [],
-      actions: [],
-      totalUsdcSpent: 0n,
-      totalWethSpent: 0n,
-      usdcCap,
-      wethCap,
-      wouldClose: false,
-      missingFields,
-    };
-  }
-
-  const parsedInterval = tryReadOptionalNumber(draft.interval, 0);
-  const program: WorkflowV2Program = {
-    chain: draft.chain,
-    originChain: draft.originChain,
-    trigger: draft.trigger,
-    interval: typeof parsedInterval === 'bigint' ? Number(parsedInterval) : 0,
-    expires,
-    source: ZERO_ADDRESS,
-    subject,
-    usdcCap,
-    wethCap,
-    slippage: 0,
-    once: draft.once,
-    nodes,
-  };
-
-  if (program.expires !== 0n && effectiveNow > program.expires) {
-    return simulateWorkflowV2Program(program, {
-      nowSeconds: effectiveNow,
-      weeklyBudget: {
-        usdcLimit,
-        wethLimit,
-        usdcSpent: typeof parsedUsdcSpent === 'bigint' ? parsedUsdcSpent : 0n,
-        wethSpent: typeof parsedWethSpent === 'bigint' ? parsedWethSpent : 0n,
-      },
-    });
-  }
-
-  // Verify required values along the traversed path before returning a final verdict.
-  const pathMissing: string[] = [];
-  let cursor = 0;
-  const trace: SimulationTraceStep[] = [];
-  const state = { refillThreshold: 0n, seededReference: 0n };
-  const visited = new Set<number>();
-
   const input: WorkflowV2SimulationInput = {
-    observedAmount: typeof parsedObserved === 'bigint' ? parsedObserved : undefined,
-    actor: parsedActor && parsedActor !== 'invalid' ? parsedActor : undefined,
-    price: typeof parsedPrice === 'bigint' ? parsedPrice : undefined,
-    previousPrice: typeof parsedPreviousPrice === 'bigint' ? parsedPreviousPrice : undefined,
-    trailingHigh: typeof parsedTrailingHigh === 'bigint' ? parsedTrailingHigh : undefined,
-    referencePrice: typeof parsedReferencePrice === 'bigint' ? parsedReferencePrice : undefined,
-    vaultUsdcBalance: typeof parsedVaultUsdc === 'bigint' ? parsedVaultUsdc : undefined,
-    inactiveSeconds: typeof parsedInactive === 'bigint' ? parsedInactive : undefined,
+    observedAmount: number(
+      requirements.needsObservedAmount ? scenario.observedAmount : '',
+      draft.trigger === T.payment ? 6 : 0,
+      amountLabel,
+      requirements.needsObservedAmount,
+    ),
+    actor: actor === 'invalid' ? undefined : actor,
+    owner: context?.owner,
+    price: number(
+      requirements.needsPrice ? scenario.price : '',
+      18,
+      priceLabel,
+      draft.trigger === T.price,
+    ),
+    previousPrice: number(
+      requirements.needsPreviousPrice ? scenario.previousPrice : '',
+      18,
+      'Previous pool price (USDC per WETH)',
+    ),
+    trailingHigh: number(
+      requirements.needsTrailingHigh ? scenario.trailingHigh : '',
+      18,
+      'Trailing high price',
+    ),
+    referencePrice: number(
+      requirements.needsReferencePrice ? scenario.referencePrice : '',
+      18,
+      'Reference price',
+    ),
+    vaultUsdcBalance: number(
+      requirements.needsVaultUsdc || requirements.supportsSellProceeds
+        ? scenario.vaultUsdcBalance
+        : '',
+      6,
+      'Vault USDC balance',
+    ),
+    sellProceedsUsdc: number(
+      requirements.supportsSellProceeds ? scenario.sellProceedsUsdc : '',
+      6,
+      'Estimated USDC received from sale',
+    ),
+    inactiveSeconds: number(
+      requirements.needsInactivity ? scenario.inactiveSeconds : '',
+      0,
+      'Time without activity (seconds)',
+    ),
     inactivityGraceElapsed: scenario.inactivityGraceElapsed,
-    nowSeconds: effectiveNow,
+    nowSeconds: activeTime,
     weeklyBudget:
-      usdcLimit > 0n ||
-      wethLimit > 0n ||
-      (typeof parsedUsdcSpent === 'bigint' && parsedUsdcSpent > 0n) ||
-      (typeof parsedWethSpent === 'bigint' && parsedWethSpent > 0n)
-        ? {
-            usdcLimit,
-            wethLimit,
-            usdcSpent: typeof parsedUsdcSpent === 'bigint' ? parsedUsdcSpent : 0n,
-            wethSpent: typeof parsedWethSpent === 'bigint' ? parsedWethSpent : 0n,
-          }
+      usdcLimit || wethLimit || usdcSpent || wethSpent
+        ? { usdcLimit, wethLimit, usdcSpent, wethSpent }
         : undefined,
   };
-
-  while (cursor < nodes.length) {
-    if (visited.has(cursor)) break;
-    visited.add(cursor);
-    const draftNode = nodeDraftMap[cursor];
-    const programNode = nodes[cursor];
-    if (!draftNode || !programNode || 'steps' in draftNode) break;
-
-    const checkMeta = checks[draftNode.check];
-    let lowerThresholdValid = true;
-    if (checkMeta.decimals !== undefined) {
-      try {
-        readAmountField(draftNode.value, checkThresholdRules(draftNode.check, draft.trigger));
-      } catch {
-        lowerThresholdValid = false;
-        pathMissing.push(`${checkMeta.name} threshold on canvas`);
-      }
-    }
-    if (draftNode.check === C.priceOutside) {
-      try {
-        const upper = readAmountField(draftNode.upper, checkUpperRules(draftNode.check));
-        if (lowerThresholdValid) {
-          const lower = readAmountField(
-            draftNode.value,
-            checkThresholdRules(draftNode.check, draft.trigger),
-          );
-          if (upper <= lower) pathMissing.push('Upper price above lower price on canvas');
-        }
-      } catch {
-        pathMissing.push('Upper price on canvas');
-      }
-    } else if (checkMeta.upper && draftNode.upper.trim()) {
-      try {
-        readAmountField(draftNode.upper, checkUpperRules(draftNode.check));
-      } catch {
-        pathMissing.push(`${checkMeta.upper} on canvas`);
-      }
-    }
-
-    if (draftNode.check === C.paymentFrom && subject === ZERO_ADDRESS) {
-      pathMissing.push('Watched wallet address on workflow trigger');
-    }
-
+  const trace: SimulationTraceStep[] = [];
+  const state = { refillThreshold: 0n, seededReference: 0n };
+  let cursor = 0;
+  const rejectedTrigger = triggerRejection(program, input);
+  while (!missingFields.length && !rejectedTrigger) {
+    const node = program.nodes[cursor]!;
+    if (node.check === 0) break;
+    if (node.check === C.paymentFrom && !input.actor) missingFields.push('Sender wallet address');
+    if (node.check === C.usdcBelow && input.vaultUsdcBalance === undefined)
+      missingFields.push('Vault USDC balance');
+    if (node.check === C.inactivity && input.inactiveSeconds === undefined)
+      missingFields.push('Time without activity (seconds)');
+    if (PRICE_CHECKS.has(node.check as CheckCode) && input.price === undefined)
+      missingFields.push(priceLabel);
     if (
-      (draftNode.check === C.amountAtLeast || draftNode.check === C.amountAbove) &&
-      input.observedAmount === undefined
-    ) {
-      pathMissing.push(draft.trigger === T.payment ? 'Incoming payment (USDC)' : 'Transfer amount');
-    }
-    if (draftNode.check === C.paymentFrom && !input.actor) {
-      pathMissing.push('Sender wallet address');
-    }
-    if (draftNode.check === C.usdcBelow && input.vaultUsdcBalance === undefined) {
-      pathMissing.push('Vault USDC balance');
-    }
-    if (draftNode.check === C.inactivity && input.inactiveSeconds === undefined) {
-      pathMissing.push('Time without activity (seconds)');
-    }
-    if (PRICE_CHECKS.has(draftNode.check) && input.price === undefined) {
-      pathMissing.push('Pool price (USDC per WETH)');
-    }
-    if (
-      (draftNode.check === C.priceRisesThrough || draftNode.check === C.priceFallsThrough) &&
+      (node.check === C.priceRisesThrough || node.check === C.priceFallsThrough) &&
       input.previousPrice === undefined
-    ) {
-      pathMissing.push('Previous pool price (USDC per WETH)');
-    }
-    if (
-      draftNode.check === C.trailing &&
-      input.trailingHigh === undefined &&
-      input.price === undefined
-    ) {
-      pathMissing.push('Trailing high price');
-    }
-
-    if (pathMissing.length > 0) {
-      return {
-        outcome: 'incomplete',
-        reason: 'missing_inputs',
-        headline: 'Enter scenario values to trace this branch',
-        detail: `Missing ${pathMissing.join(', ')}.`,
-        leafIndex: null,
-        trace,
-        actions: [],
-        totalUsdcSpent: 0n,
-        totalWethSpent: 0n,
-        usdcCap,
-        wethCap,
-        weeklyBudget: buildWeeklySnapshot(input, 0n, 0n),
-        wouldClose: false,
-        missingFields: pathMissing,
-      };
-    }
-
-    const step = evaluateCondition(program, programNode, cursor, input, state);
+    )
+      missingFields.push('Previous pool price (USDC per WETH)');
+    if (missingFields.length) break;
+    const step = evaluateCondition(program, node, cursor, input, state);
     trace.push(step);
     cursor = step.nextNodeIndex;
   }
-
-  const reachedLeaf = nodeDraftMap[cursor];
-  if (reachedLeaf && 'steps' in reachedLeaf && reachedLeaf.steps.length > 0) {
-    if (
-      draft.trigger === T.payment &&
-      input.observedAmount === undefined &&
-      reachedLeaf.steps.some((step) => actions[step.kind].asset === 'USDC')
-    ) {
-      pathMissing.push('Incoming payment (USDC)');
-    }
-    for (const step of reachedLeaf.steps) {
-      if (actions[step.kind].asset) {
-        try {
-          readAmountField(step.amount, stepAmountRules(step.kind, step.unit));
-        } catch {
-          pathMissing.push(`${actions[step.kind].name} amount on matched path`);
-        }
-      }
-    }
-    if (pathMissing.length > 0) {
-      return {
-        outcome: 'incomplete',
-        reason: 'missing_inputs',
-        headline: 'Matched path needs configuration',
-        detail: `Missing ${pathMissing.join(', ')}.`,
-        leafIndex: cursor,
-        trace,
-        actions: [],
-        totalUsdcSpent: 0n,
-        totalWethSpent: 0n,
-        usdcCap,
-        wethCap,
-        weeklyBudget: buildWeeklySnapshot(input, 0n, 0n),
-        wouldClose: false,
-        missingFields: pathMissing,
-      };
-    }
+  if (missingFields.length) {
+    return {
+      ...unmatchedResult(program, input),
+      outcome: 'incomplete',
+      reason: 'missing_inputs',
+      headline: 'Enter scenario values to trace this branch',
+      detail: `Check ${missingFields.join(', ')}.`,
+      trace,
+      missingFields,
+    };
   }
-
   return simulateWorkflowV2Program(program, input);
 }
 
@@ -1263,6 +1092,17 @@ function hitDownBps(thresholdBps: bigint): bigint {
  */
 export function buildSimulationPresets(draft: V2Draft): readonly SimulationPreset[] {
   const conditions = collectThresholds(draft.root, draft.trigger);
+  const floor = conditions.find((c) => c.check === C.usdcBelow && c.value > 0n);
+  const presets = buildTriggerPresets(draft, conditions);
+  return floor
+    ? presets.map((preset) => ({
+        ...preset,
+        scenario: { vaultUsdcBalance: formatCompactUnits(floor.value / 2n, 6), ...preset.scenario },
+      }))
+    : presets;
+}
+
+function buildTriggerPresets(draft: V2Draft, conditions: ReturnType<typeof collectThresholds>) {
   const reqs = requiredSimulationInputs(draft);
   const presets: SimulationPreset[] = [];
 
@@ -1344,12 +1184,12 @@ export function buildSimulationPresets(draft: V2Draft): readonly SimulationPrese
       (c) => (c.check === C.amountAtLeast || c.check === C.amountAbove) && c.value > 0n,
     );
     const threshold = first?.value ?? 1_000_000n;
-    const above = threshold + 1n;
+    const above = first?.check === C.amountAtLeast ? threshold : threshold + 1n;
     const below = threshold > 1n ? threshold - 1n : 0n;
     presets.push(
       {
         id: 'transfer-match',
-        label: 'Above threshold',
+        label: 'Meets threshold',
         scenario: { observedAmount: above.toString() },
       },
       {
@@ -1362,7 +1202,9 @@ export function buildSimulationPresets(draft: V2Draft): readonly SimulationPrese
   }
 
   if (draft.trigger === T.price) {
-    const trailing = conditions.find((c) => c.check === C.trailing && c.value > 0n);
+    const trailing = conditions.find(
+      (c) => c.check === C.trailing && c.value > 0n && c.value < BPS,
+    );
     const stop = conditions.find((c) => c.check === C.priceAtMost && c.value > 0n);
     const aboveRef = conditions.find((c) => c.check === C.aboveReference && c.value > 0n);
     const belowRef = conditions.find((c) => c.check === C.belowReference && c.value > 0n);
@@ -1375,8 +1217,11 @@ export function buildSimulationPresets(draft: V2Draft): readonly SimulationPrese
     const falls = conditions.find((c) => c.check === C.priceFallsThrough && c.value > 0n);
 
     if (trailing) {
-      const high = stop ? stop.value * 2n : parseUnits('3000', 18);
       const dropBps = hitDownBps(trailing.value);
+      const remainingBps = BPS - dropBps;
+      const high = stop
+        ? ((stop.value + 1n) * BPS + remainingBps - 1n) / remainingBps
+        : parseUnits('3000', 18);
       const dropTrigger = scalePercentDown(high, dropBps);
       const mildPullback = scalePercentDown(high, trailing.value / 2n);
       presets.push({

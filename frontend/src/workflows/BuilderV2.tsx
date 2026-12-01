@@ -1143,8 +1143,11 @@ function Editor({
   );
   const simTouched = useRef(false);
   const simulation = useMemo(
-    () => (inspectorView === 'simulate' ? simulateWorkflowV2Draft(draft, simScenario) : undefined),
-    [inspectorView, draft, simScenario],
+    () =>
+      inspectorView === 'simulate'
+        ? simulateWorkflowV2Draft(draft, simScenario, undefined, { owner: wallet.owner, vault })
+        : undefined,
+    [inspectorView, draft, simScenario, wallet.owner, vault],
   );
   const inspectorBody = useRef<HTMLDivElement>(null);
   const [positions, setPositions] = useState<WorkflowNodePositions>(saved?.positions ?? {});
@@ -1432,7 +1435,7 @@ function Editor({
     try {
       const next = toProgram(draft, { vault });
       const nextBudget = weeklyBudgetFromDraft(draft);
-      await validateV2Program(encodeWorkflowV2(next), next);
+      if (wallet.owner) await validateV2Program(encodeWorkflowV2(next), next);
       if (current !== revision.current) return;
       review(next);
       setBudget(nextBudget);

@@ -128,5 +128,6 @@
     }
   },
   "evidenceSource": "reconciled-onchain-receipts",
-  "smokeRunnerExitCode": 1
+  "smokeRunnerExitCode": 1,
+  "smokeRunnerExitCodeNote": "The runner process exited nonzero. The published transaction outcomes were reconciled separately from on-chain receipts."
 }

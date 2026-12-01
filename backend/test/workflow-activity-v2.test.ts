@@ -17,6 +17,36 @@ import { expect, it } from 'vitest';
 import { buildServer } from '../src/server.js';
 import { registerWorkflowV2Routes } from '../src/workflows/routesV2.js';
 
+it('serves the seven published Mainnet proofs without the live index', async () => {
+  const evidence = JSON.parse(
+    await readFile(
+      new URL('../../deployments/workflows-v2-mainnet-proofs.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  const app = Fastify();
+  const db = createClient('https://database.example', 'fixture-key', {
+    global: {
+      fetch: async () => {
+        throw new Error('Index unavailable');
+      },
+    },
+  });
+  registerWorkflowV2Routes(app, db, { mainnet: evidence.factory });
+  try {
+    const recent = await app.inject('/v3/runs/recent?network=mainnet');
+    expect(recent.statusCode).toBe(200);
+    expect(recent.json().runs).toHaveLength(7);
+    const limited = await app.inject('/v3/runs/recent?network=mainnet&limit=1');
+    expect(limited.json().runs).toEqual(evidence.runs.slice(0, 1));
+    const run = evidence.runs.at(-1);
+    const proof = await app.inject(`/v3/runs/${run.id}?network=mainnet`);
+    expect(proof.json()).toEqual(run);
+  } finally {
+    await app.close();
+  }
+});
+
 it('reads the confirmed branch only from the matching deployment, owner, workflow and epoch', async () => {
   const db = new PGlite();
   try {
@@ -354,6 +384,7 @@ it('enriches pending/expired runs with getCallbacks fallback, forwards marketpla
   const agent = '0xcccccccccccccccccccccccccccccccccccccccc';
   const runId = `0x${'7'.repeat(64)}`;
   const hash = `0x${'8'.repeat(64)}`;
+  let callbackSucceeded = false;
   const marketRpcBodies: Array<{ fn: string; body: Record<string, unknown> }> = [];
   const db = createClient('https://database.example', 'fixture-key', {
     global: {
@@ -377,8 +408,8 @@ it('enriches pending/expired runs with getCallbacks fallback, forwards marketpla
             origin_log_index: '1',
             lasna_transaction: hash,
             destination_transaction: null,
-            expires_at: 200,
-            status: 'pending',
+            expires_at: Math.floor(Date.now() / 1_000) - 1,
+            status: 'expired',
             path: null,
             reason: null,
           });
@@ -427,6 +458,7 @@ it('enriches pending/expired runs with getCallbacks fallback, forwards marketpla
     { testnet: factory },
     {
       testnet: {
+        readCallbackIndex: async () => 1,
         readCallbacks: async () => [
           {
             block_number: 50,
@@ -434,7 +466,15 @@ it('enriches pending/expired runs with getCallbacks fallback, forwards marketpla
             callback_index: 0,
             destination_chain_id: UNICHAIN_SEPOLIA_CHAIN_ID,
             destination_tx_hash: zeroHash,
-            error_data: toFunctionSelector('CapExceeded()'),
+            error_data: toFunctionSelector('Unauthorized()'),
+          },
+          {
+            block_number: 50,
+            reacting_contract: agent,
+            callback_index: 1,
+            destination_chain_id: UNICHAIN_SEPOLIA_CHAIN_ID,
+            destination_tx_hash: callbackSucceeded ? hash : zeroHash,
+            error_data: callbackSucceeded ? '0x' : toFunctionSelector('CapExceeded()'),
           },
         ],
       },
@@ -449,6 +489,10 @@ it('enriches pending/expired runs with getCallbacks fallback, forwards marketpla
       destinationTransaction: null,
       reason: 'The run exceeded the approved spending limit.',
     });
+    callbackSucceeded = true;
+    const settling = await app.inject({ url: `/v3/runs/${runId}` });
+    expect(settling.json()).toMatchObject({ status: 'pending', destinationTransaction: hash });
+    expect(settling.headers['cache-control']).toBe('no-cache');
 
     await app.inject({
       url: `/v3/marketplace?q=${encodeURIComponent(' sweep ')}&chain=${BASE_SEPOLIA_CHAIN_ID}&crossChain=true&trigger=payment`,

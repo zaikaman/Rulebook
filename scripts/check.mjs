@@ -211,12 +211,6 @@ const staticTasks = [
     taskArgs: ['scripts/design-check.mjs'],
   },
   {
-    id: 'deployments',
-    deps: [],
-    command: node,
-    taskArgs: ['scripts/deploy-workflows-v2.mjs', '--check', '--offline', '--allow-contract-drift'],
-  },
-  {
     id: 'lint',
     deps: ['generated-artifacts'],
     command: node,
@@ -258,6 +252,16 @@ const contractBuildOutputs = [
   'contracts/cache/solidity-files-cache.json',
 ];
 
+const buildContractsTask = {
+  id: 'contracts:build',
+  deps: [],
+  command: forge,
+  taskArgs: ['build', '--sizes', '--no-lint', '--deny', 'warnings'],
+  cwd: 'contracts',
+  cacheKey: keyFor(matchesContracts, [forgeVersion, 'contracts:build']),
+  verifyOutputs: contractBuildOutputs,
+};
+
 const buildContractTasks = (includeCoverage) => [
   {
     id: 'contracts:format',
@@ -267,15 +271,7 @@ const buildContractTasks = (includeCoverage) => [
     cwd: 'contracts',
     cacheKey: keyFor(matchesContracts, [forgeVersion, 'contracts:format']),
   },
-  {
-    id: 'contracts:build',
-    deps: [],
-    command: forge,
-    taskArgs: ['build', '--sizes', '--no-lint', '--deny', 'warnings'],
-    cwd: 'contracts',
-    cacheKey: keyFor(matchesContracts, [forgeVersion, 'contracts:build']),
-    verifyOutputs: contractBuildOutputs,
-  },
+  buildContractsTask,
   {
     id: 'contracts:test',
     deps: ['contracts:build'],
@@ -316,6 +312,20 @@ const generatedArtifactsTask = {
   taskArgs: ['scripts/generate-check.mjs'],
   cacheKey: keyFor(matchesGeneratedArtifacts, [forgeVersion, nodeVersion, 'generated-artifacts']),
 };
+
+const deploymentTasks = ['testnet', 'mainnet'].map((network) => ({
+  id: `deployments:${network}`,
+  deps: ['contracts:build'],
+  command: node,
+  taskArgs: [
+    'scripts/deploy-workflows-v2.mjs',
+    '--check',
+    '--offline',
+    '--require-artifacts',
+    '--base',
+    ...(network === 'mainnet' ? ['--mainnet'] : []),
+  ],
+}));
 
 const sharedBuildOutputs = ['packages/shared/dist/index.js', 'packages/shared/dist/index.d.ts'];
 
@@ -393,7 +403,7 @@ const browserEnvKey = [
   process.env.ANVIL_PATH ?? '',
 ];
 
-const tasks = [...staticTasks];
+const tasks = [...staticTasks, ...deploymentTasks];
 
 if (!fast) {
   tasks.push(...buildContractTasks(true), generatedArtifactsTask, ...nodeBuildAndTestTasks, {
@@ -438,6 +448,9 @@ if (!fast) {
     tasks.push(...buildContractTasks(false), generatedArtifactsTask);
   } else {
     console.log('SKIP  contracts (--fast: no contract changes)');
+    if (!contractBuildOutputs.every((rel) => existsSync(join(ROOT, rel)))) {
+      tasks.push(buildContractsTask);
+    }
   }
 
   if (touchesCode) {
@@ -447,19 +460,6 @@ if (!fast) {
   }
 
   if (selectedSpecs.length > 0) {
-    const needsContractBuild =
-      !touchesContracts && !contractBuildOutputs.every((rel) => existsSync(join(ROOT, rel)));
-    if (needsContractBuild) {
-      tasks.push({
-        id: 'contracts:build',
-        deps: [],
-        command: forge,
-        taskArgs: ['build', '--sizes', '--no-lint', '--deny', 'warnings'],
-        cwd: 'contracts',
-        cacheKey: keyFor(matchesContracts, [forgeVersion, 'contracts:build']),
-        verifyOutputs: contractBuildOutputs,
-      });
-    }
     const needsSharedBuild =
       !touchesCode && !sharedBuildOutputs.every((rel) => existsSync(join(ROOT, rel)));
     if (needsSharedBuild) {
@@ -476,7 +476,7 @@ if (!fast) {
         'test:frontend',
       );
     }
-    if (touchesContracts || needsContractBuild) deps.push('contracts:build');
+    deps.push('contracts:build');
     if (touchesContracts) deps.push('generated-artifacts');
     tasks.push({
       id: 'browser:targeted',

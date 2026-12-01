@@ -158,7 +158,8 @@ async function authenticate(
 
 export function registerTelegramRoutes(app: FastifyInstance, deps: ServerDeps) {
   const service = deps.telegram;
-  app.get('/v1/telegram/availability', async (request, reply) => {
+  const rateLimit = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } } as const;
+  app.get('/v1/telegram/availability', rateLimit, async (request, reply) => {
     reply.header('cache-control', 'no-store');
     const parsedQuery = z
       .object({
@@ -174,10 +175,14 @@ export function registerTelegramRoutes(app: FastifyInstance, deps: ServerDeps) {
       ? automationChainFor(parsedQuery.data.network)
       : undefined;
     return {
-      available: (await service?.ready(workflow, automationChain).catch(() => false)) ?? false,
+      available:
+        (await service?.ready(workflow, automationChain).catch(() => {
+          request.log.warn('Telegram availability check failed');
+          return false;
+        })) ?? false,
     };
   });
-  app.post(`${base}/challenge`, { bodyLimit: 1024 }, async (request, reply) => {
+  app.post(`${base}/challenge`, { ...rateLimit, bodyLimit: 1024 }, async (request, reply) => {
     const route = context(request, reply, service);
     if (!route) return reply;
     const body = challengeBody.safeParse(request.body);
@@ -232,7 +237,7 @@ export function registerTelegramRoutes(app: FastifyInstance, deps: ServerDeps) {
       }
     },
   );
-  app.delete(`${base}/session`, async (request, reply) => {
+  app.delete(`${base}/session`, rateLimit, async (request, reply) => {
     const route = context(request, reply, service);
     if (!route) return reply;
     const origin = route.service.config.appOrigin;
@@ -242,7 +247,7 @@ export function registerTelegramRoutes(app: FastifyInstance, deps: ServerDeps) {
     setBrowserCookie(reply, route.agent, origin, '', route.network);
     return { forgotten: true };
   });
-  app.get(base, async (request, reply) => {
+  app.get(base, rateLimit, async (request, reply) => {
     const route = await authenticate(request, reply, service);
     if (!route) return reply;
     const settings = await route.service.status(
@@ -260,7 +265,7 @@ export function registerTelegramRoutes(app: FastifyInstance, deps: ServerDeps) {
       );
     return settings;
   });
-  app.post(`${base}/pairing`, async (request, reply) => {
+  app.post(`${base}/pairing`, rateLimit, async (request, reply) => {
     const route = await authenticate(request, reply, service);
     if (!route) return reply;
     const pairing = await route.service.pair(route.agent, route.session, route.automationChain);
@@ -274,7 +279,7 @@ export function registerTelegramRoutes(app: FastifyInstance, deps: ServerDeps) {
       )
     );
   });
-  app.post(`${base}/pairing/confirm`, { bodyLimit: 1024 }, async (request, reply) => {
+  app.post(`${base}/pairing/confirm`, { ...rateLimit, bodyLimit: 1024 }, async (request, reply) => {
     const route = await authenticate(request, reply, service);
     if (!route) return reply;
     const body = confirmBody.safeParse(request.body);
@@ -296,7 +301,7 @@ export function registerTelegramRoutes(app: FastifyInstance, deps: ServerDeps) {
     }
     return route.service.status(route.agent, route.session.hash, route.automationChain);
   });
-  app.patch(`${base}/preferences`, { bodyLimit: 1024 }, async (request, reply) => {
+  app.patch(`${base}/preferences`, { ...rateLimit, bodyLimit: 1024 }, async (request, reply) => {
     const route = await authenticate(request, reply, service);
     if (!route) return reply;
     const body = preferencesBody.safeParse(request.body);
@@ -312,13 +317,13 @@ export function registerTelegramRoutes(app: FastifyInstance, deps: ServerDeps) {
     }
     return route.service.status(route.agent, route.session.hash, route.automationChain);
   });
-  app.delete(`${base}/connection`, async (request, reply) => {
+  app.delete(`${base}/connection`, rateLimit, async (request, reply) => {
     const route = await authenticate(request, reply, service);
     if (!route) return reply;
     await route.service.disconnect(route.agent, route.automationChain);
     return route.service.status(route.agent, route.session.hash, route.automationChain);
   });
-  app.post(`${base}/test`, async (request, reply) => {
+  app.post(`${base}/test`, rateLimit, async (request, reply) => {
     const route = await authenticate(request, reply, service);
     if (!route) return reply;
     if (!(await route.service.test(route.agent, route.automationChain))) {
@@ -331,21 +336,28 @@ export function registerTelegramRoutes(app: FastifyInstance, deps: ServerDeps) {
     }
     return route.service.status(route.agent, route.session.hash, route.automationChain);
   });
-  app.post('/v1/telegram/webhook', { bodyLimit: 64_000 }, async (request, reply) => {
-    if (!service) return unavailable(reply);
-    if (
-      !sameSecret(request.headers['x-telegram-bot-api-secret-token'], service.config.webhookSecret)
-    ) {
-      return sendError(reply, 403, 'telegram_webhook_forbidden', 'Invalid webhook credentials.');
-    }
-    const response = await handleTelegramUpdate(service, request.body);
-    if (!response) return { ok: true };
-    // Telegram executes a method returned in the webhook response. The settings page owns the
-    // pairing state; losing this acknowledgement does not undo the database operation.
-    return {
-      method: 'sendMessage',
-      chat_id: response.chatId,
-      text: response.text,
-    };
-  });
+  app.post(
+    '/v1/telegram/webhook',
+    { bodyLimit: 64_000, config: { rateLimit: { max: 600, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      if (!service) return unavailable(reply);
+      if (
+        !sameSecret(
+          request.headers['x-telegram-bot-api-secret-token'],
+          service.config.webhookSecret,
+        )
+      ) {
+        return sendError(reply, 403, 'telegram_webhook_forbidden', 'Invalid webhook credentials.');
+      }
+      const response = await handleTelegramUpdate(service, request.body);
+      if (!response) return { ok: true };
+      // Telegram executes a method returned in the webhook response. The settings page owns the
+      // pairing state; losing this acknowledgement does not undo the database operation.
+      return {
+        method: 'sendMessage',
+        chat_id: response.chatId,
+        text: response.text,
+      };
+    },
+  );
 }

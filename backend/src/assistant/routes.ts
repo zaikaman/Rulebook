@@ -51,17 +51,25 @@ function bearer(request: FastifyRequest) {
 export function registerAssistantRoutes(app: FastifyInstance, deps: ServerDeps) {
   const service = deps.assistant;
 
-  app.get(`${base}/availability`, async (request, reply) => {
-    reply.header('cache-control', 'no-store');
-    const query = z.object({ network: networkModeSchema.optional() }).safeParse(request.query);
-    if (!query.success) return { available: false };
-    const available = (await service?.ready(query.data.network).catch(() => false)) ?? false;
-    const demoAvailable = Boolean(available && service?.hasDemoAccess(query.data.network));
-    return {
-      available,
-      ...(demoAvailable ? { demoAvailable: true } : {}),
-    };
-  });
+  app.get(
+    `${base}/availability`,
+    { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      reply.header('cache-control', 'no-store');
+      const query = z.object({ network: networkModeSchema.optional() }).safeParse(request.query);
+      if (!query.success) return { available: false };
+      const available =
+        (await service?.ready(query.data.network).catch(() => {
+          request.log.warn('Bookkeeper availability check failed');
+          return false;
+        })) ?? false;
+      const demoAvailable = Boolean(available && service?.hasDemoAccess(query.data.network));
+      return {
+        available,
+        ...(demoAvailable ? { demoAvailable: true } : {}),
+      };
+    },
+  );
 
   function context(request: FastifyRequest, reply: FastifyReply) {
     reply.header('cache-control', 'no-store');
@@ -299,11 +307,11 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: ServerDeps) 
         if (text.trim()) {
           await route.service
             .finish(admission.conversation, admission.owner, text, trace)
-            .catch(() => undefined);
+            .catch(() => request.log.warn('Partial Bookkeeper answer was not saved'));
         } else if (admission.message_id !== undefined) {
           await route.service
             .rollback(admission.conversation, admission.owner, admission.message_id)
-            .catch(() => undefined);
+            .catch(() => request.log.warn('Bookkeeper admission was not rolled back'));
         }
       } finally {
         if (!raw.writableEnded && !raw.destroyed) raw.end();

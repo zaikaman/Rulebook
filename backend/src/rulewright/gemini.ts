@@ -25,6 +25,7 @@ import {
   type RulewrightResult,
   type V2Draft,
 } from '@rulebook/shared';
+import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
 
 import type { GeminiConfig } from '../config.js';
@@ -145,6 +146,7 @@ export async function generateRulewrightDraft(
   validate: Validator,
   signal: AbortSignal,
   availableChains?: readonly FundsChainId[],
+  logger?: Pick<FastifyBaseLogger, 'warn'>,
 ): Promise<RulewrightResult> {
   const deadline = AbortSignal.timeout(geminiTimeoutMs);
   const targetNetwork = resolveRulewrightNetwork(request);
@@ -176,12 +178,19 @@ export async function generateRulewrightDraft(
       }),
     });
     if (!response.ok) {
+      logger?.warn({ status: response.status }, 'Gemini rejected the draft request');
       await response.body?.cancel();
       return { type: 'error', message: 'Rulewright could not reach Gemini. Try again shortly.' };
     }
     const { choices } = providerEnvelope.parse(await response.json());
     patch = patchSchema.parse(JSON.parse(choices[0].message.content));
-  } catch {
+  } catch (cause) {
+    if (!signal.aborted) {
+      logger?.warn(
+        { timeout: deadline.aborted, error: cause instanceof Error ? cause.name : 'unknown' },
+        'Gemini draft request failed',
+      );
+    }
     return {
       type: 'error',
       message: deadline.aborted

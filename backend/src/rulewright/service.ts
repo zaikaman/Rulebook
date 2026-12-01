@@ -123,7 +123,8 @@ export class RulewrightService {
       .select('nonce', { head: true })
       .limit(0)
       .abortSignal(databaseTimeout());
-    return !error;
+    if (error) throw error;
+    return true;
   }
 
   async challenge(
@@ -289,6 +290,7 @@ export class RulewrightService {
                 (encoded, abort) => this.validate(encoded, targetNetwork, abort),
                 signal,
                 availableChains,
+                log,
               );
             } catch (err) {
               log.warn(

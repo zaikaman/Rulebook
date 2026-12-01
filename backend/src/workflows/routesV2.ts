@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import {
   addressSchema,
   automationChainFor,
@@ -12,6 +14,7 @@ import {
   workflowActivityFilterSchema,
   workflowActivityStatuses,
   workflowV2RecentRunsResponseSchema,
+  workflowV2ReconciliationSeconds,
   workflowV2RunProofSchema,
   workflowV2RunStatusSchema,
   workflowV2Trigger,
@@ -144,6 +147,19 @@ const demoRunRow = z.object({
 const demoRunColumns = Object.keys(demoRunRow.shape).join(',');
 const publicProofColumns = Object.keys(publicProofRow.shape).join(',');
 const routeRateLimit = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } } as const;
+const publishedMainnetProofs = z
+  .object({
+    factory: addressSchema,
+    runs: z.array(workflowV2RunProofSchema),
+  })
+  .parse(
+    JSON.parse(
+      readFileSync(
+        new URL('../../../deployments/workflows-v2-mainnet-proofs.json', import.meta.url),
+        'utf8',
+      ),
+    ),
+  );
 
 function runProof(row: z.infer<typeof proofRow>) {
   return workflowV2RunProofSchema.parse({
@@ -187,6 +203,11 @@ export function registerWorkflowV2Routes(
   }
 
   registerWorkflowInventoryRoutes(app, db, resolveDeployment, inventory);
+  const mainnetProofs =
+    resolveDeployment('mainnet').address?.toLowerCase() ===
+    publishedMainnetProofs.factory.toLowerCase()
+      ? publishedMainnetProofs.runs
+      : [];
 
   app.get('/v3/demo', routeRateLimit, async (request, reply) => {
     const params = z
@@ -451,14 +472,17 @@ export function registerWorkflowV2Routes(
     const input = z
       .object({
         network: networkModeSchema.default('testnet'),
-        limit: z.coerce.number().int().min(1).max(12).default(6),
+        limit: z.coerce.number().int().min(1).max(12).optional(),
       })
       .safeParse(request.query);
     if (!input.success)
       return reply.code(400).send({ message: 'Check the recent runs query parameters.' });
+    if (input.data.network === 'mainnet') {
+      reply.header('cache-control', 'public, max-age=60');
+      return { runs: mainnetProofs.slice(0, input.data.limit) };
+    }
     const owner = demoConfig?.owner;
-    if (input.data.network !== 'testnet' || !owner)
-      return workflowV2RecentRunsResponseSchema.parse({ runs: [] });
+    if (!owner) return workflowV2RecentRunsResponseSchema.parse({ runs: [] });
     const { deployment, chains } = resolveDeployment(input.data.network);
     if (!deployment) return workflowV2RecentRunsResponseSchema.parse({ runs: [] });
     const { data, error } = await db
@@ -472,7 +496,7 @@ export function registerWorkflowV2Routes(
       .order('lasna_block', { ascending: false })
       .order('id', { ascending: false })
       .order('chain', { ascending: false })
-      .limit(input.data.limit);
+      .limit(input.data.limit ?? demoFeaturedRunLimit);
     if (error) throw error;
     const rows = z.array(publicProofRow).parse(data ?? []);
     const runs = rows
@@ -495,6 +519,13 @@ export function registerWorkflowV2Routes(
     let found: z.infer<typeof proofRow> | null = null;
     let foundMode: NetworkMode | undefined;
     for (const candidateMode of modesToCheck) {
+      if (candidateMode === 'mainnet') {
+        const published = mainnetProofs.find((run) => run.id === params.data.id);
+        if (published) {
+          reply.header('cache-control', 'public, max-age=60');
+          return published;
+        }
+      }
       const { deployment, chains } = resolveDeployment(candidateMode);
       if (!deployment) continue;
       const { data, error } = await db
@@ -521,42 +552,46 @@ export function registerWorkflowV2Routes(
       (proof.status === 'pending' || proof.status === 'expired')
     ) {
       const reader = callbackReaders?.[foundMode];
-      if (reader) {
+      const agent = found.agent;
+      if (reader && agent) {
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-          const callbacks = await Promise.race([
-            reader.readCallbacks(found.lasna_transaction),
+          const [callbacks, callbackIndex] = await Promise.race([
+            Promise.all([
+              reader.readCallbacks(found.lasna_transaction),
+              reader.readCallbackIndex(found.lasna_transaction, agent, found.id),
+            ]),
             new Promise<never>((_, reject) => {
               timer = setTimeout(() => reject(new Error('Callback lookup timed out')), 4_000);
             }),
           ]);
           const matched = callbacks.find(
             (record) =>
+              record.callback_index === callbackIndex &&
               record.destination_chain_id === found.chain &&
-              (!found.agent ||
-                record.reacting_contract.toLowerCase() === found.agent.toLowerCase()),
+              record.reacting_contract.toLowerCase() === agent.toLowerCase(),
           );
           if (matched) {
             const hasTx = matched.destination_tx_hash !== zeroHash;
             const hasError = Boolean(matched.error_data && matched.error_data !== '0x');
             if (hasTx || hasError) {
+              const reconciling =
+                Date.now() < (proof.expiresAt + workflowV2ReconciliationSeconds) * 1_000;
               const enriched = workflowV2RunProofSchema.parse({
                 ...proof,
                 destinationTransaction: hasTx ? matched.destination_tx_hash : null,
-                status: hasError ? 'failed' : proof.status,
+                status: hasError ? 'failed' : reconciling ? 'pending' : 'expired',
+                outcomeUnconfirmed: hasTx && !hasError ? true : undefined,
                 reason: hasError
                   ? workflowV2FailureReason(matched.error_data.slice(0, 10)).message
                   : proof.reason,
               });
-              reply.header(
-                'cache-control',
-                enriched.status === 'confirmed' ? 'public, max-age=60' : 'no-cache',
-              );
+              reply.header('cache-control', 'no-cache');
               return enriched;
             }
           }
         } catch {
-          // Non-fatal fallback: return the indexed run state if Reactive RPC is unavailable.
+          request.log.debug({ runId: proof.id }, 'Live callback lookup unavailable');
         } finally {
           if (timer !== undefined) clearTimeout(timer);
         }

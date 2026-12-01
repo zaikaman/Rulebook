@@ -27,7 +27,7 @@ export const lasnaChain: Chain = defineChain({
   name: 'Reactive Lasna',
   nativeCurrency: { name: 'Lasna REACT', symbol: 'REACT', decimals: 18 },
   rpcUrls: { default: { http: ['https://lasna-rpc.rnk.dev/'] } },
-  blockExplorers: { default: { name: 'ReactsScan', url: 'https://reactscan.net' } },
+  blockExplorers: { default: { name: 'Reactscan', url: 'https://lasna.reactscan.net' } },
   testnet: true,
 });
 
@@ -98,21 +98,18 @@ export interface ChainClients {
   readonly baseMainnet?: PublicClient;
 }
 
-function createResilientClient(
-  chain: Chain,
-  configuredUrl: string | undefined,
-  defaultUrl: string,
-  retryCount = 1,
-): PublicClient {
-  const primary = configuredUrl ?? defaultUrl;
-  const httpOptions = { timeout: 8_000, retryCount, retryDelay: 300 } as const;
-  const transports =
-    primary === defaultUrl
-      ? [http(defaultUrl, httpOptions)]
-      : [http(primary, httpOptions), http(defaultUrl, httpOptions)];
+function createResilientClient(chain: Chain, primary: string, alternate?: string): PublicClient {
+  const urls = [
+    ...new Set(
+      [primary, alternate, ...chain.rpcUrls.default.http].filter((url): url is string =>
+        Boolean(url),
+      ),
+    ),
+  ];
+  const transports = urls.map((url) => http(url, { timeout: 8_000, retryCount: 0 }));
   return createPublicClient({
-    chain: { ...chain, rpcUrls: { default: { http: [primary] } } },
-    transport: fallback(transports, { retryCount }),
+    chain: { ...chain, rpcUrls: { default: { http: urls } } },
+    transport: fallback(transports, { retryCount: 0 }),
   });
 }
 
@@ -122,32 +119,31 @@ function createResilientClient(
  */
 export function createChainClients(config: AppConfig): ChainClients {
   return {
-    lasna: createResilientClient(lasnaChain, config.LASNA_RPC_URL, 'https://lasna-rpc.rnk.dev/'),
+    lasna: createResilientClient(lasnaChain, config.LASNA_RPC_URL, config.LASNA_RPC_FALLBACK_URL),
     unichain: createResilientClient(
       unichainSepoliaChain,
       config.UNICHAIN_RPC_URL,
-      'https://sepolia.unichain.org',
+      config.UNICHAIN_RPC_FALLBACK_URL,
     ),
     base: createResilientClient(
       baseSepoliaChain,
       config.BASE_SEPOLIA_RPC_URL,
-      'https://sepolia.base.org',
+      config.BASE_SEPOLIA_RPC_FALLBACK_URL,
     ),
     reactiveMainnet: createResilientClient(
       reactiveMainnetChain,
       config.REACTIVE_MAINNET_RPC_URL,
-      'https://mainnet-rpc.rnk.dev/',
+      config.REACTIVE_MAINNET_RPC_FALLBACK_URL,
     ),
     unichainMainnet: createResilientClient(
       unichainMainnetChain,
       config.UNICHAIN_MAINNET_RPC_URL,
-      'https://mainnet.unichain.org',
+      config.UNICHAIN_MAINNET_RPC_FALLBACK_URL,
     ),
     baseMainnet: createResilientClient(
       baseMainnetChain,
       config.BASE_MAINNET_RPC_URL ?? BASE_MAINNET_DEFAULT_RPC_URL,
       config.BASE_MAINNET_RPC_FALLBACK_URL ?? BASE_MAINNET_DEFAULT_FALLBACK_RPC_URL,
-      0,
     ),
   };
 }

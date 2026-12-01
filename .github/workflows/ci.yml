@@ -41,7 +41,7 @@ jobs:
             contracts/out
           key: ${{ runner.os }}-${{ runner.arch }}-solidity-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('contracts/**/*.sol', 'contracts/foundry.toml', 'contracts/foundry.lock', 'contracts/remappings.txt') }}
       - name: Build
-        run: forge build
+        run: forge build --sizes --no-lint --deny warnings
       - name: Test
         run: forge test --deny warnings
       - name: Gas snapshot
@@ -96,7 +96,7 @@ jobs:
       - name: Gates
         run: >-
           npx concurrently --kill-others-on-fail --names static,tests,frontend
-          "npm run lint && npm run format:check && npm run check:design && npm run typecheck -w backend"
+          "npm run lint && npm run format:check && npm run check:design && npm run build -w backend"
           "npm run test -w packages/shared && npm run test -w backend && npm run test -w frontend"
           "npm run build -w frontend"
 
@@ -120,7 +120,9 @@ jobs:
         # Same script `npm run verify` runs locally, so both check the committed ABI module.
         run: node scripts/generate-check.mjs
       - name: Verify deployment records
-        run: node scripts/deploy-workflows-v2.mjs --check --offline --allow-contract-drift
+        run: |
+          node scripts/deploy-workflows-v2.mjs --check --offline --require-artifacts --base
+          node scripts/deploy-workflows-v2.mjs --mainnet --check --offline --require-artifacts --base
       - name: Build shared package
         run: npm run build -w packages/shared
       - uses: foundry-rs/foundry-toolchain@v1

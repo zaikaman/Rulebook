@@ -22,7 +22,7 @@ const target = 'packages/shared/src/abi/index.ts';
 
 const read = () => {
   try {
-    return readFileSync(target, 'utf8');
+    return readFileSync(resolve(root, target), 'utf8');
   } catch {
     return null;
   }
@@ -30,6 +30,7 @@ const read = () => {
 
 const before = read();
 const result = spawnSync(process.execPath, [tsxBin, 'packages/shared/scripts/copy-abis.ts'], {
+  cwd: root,
   stdio: 'inherit',
 });
 if (result.error) throw result.error;

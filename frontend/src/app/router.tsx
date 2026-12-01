@@ -8,6 +8,7 @@ import { OfflineState } from '../components/OfflineState.js';
 import { DemoModeQuerySync } from '../lib/demoMode.js';
 import {
   buildNetworkModeState,
+  getStoredNetworkMode,
   getUrlNetworkMode,
   useNetworkMode,
   withNetworkQuery,
@@ -129,13 +130,14 @@ export function NetworkModeQuerySync() {
       return;
     }
     if (modeChanged) {
+      if (urlMode === mode) return;
       const next = new URLSearchParams(searchParams);
-      if (!urlChanged && urlMode !== mode) {
+      if (!urlChanged) {
         next.delete('after');
         const chain = fundsChainIdSchema.safeParse(Number(next.get('chain')));
         if (chain.success && networkModeForChain(chain.data) !== mode) next.delete('chain');
       }
-      if (mode === 'mainnet') next.set('network', 'mainnet');
+      if (mode === 'mainnet' || getStoredNetworkMode() !== mode) next.set('network', mode);
       else next.delete('network');
       if (next.toString() !== searchParams.toString()) {
         setSearchParams(next, { replace: true });

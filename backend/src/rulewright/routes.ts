@@ -51,16 +51,24 @@ export function registerRulewrightRoutes(app: FastifyInstance, deps: ServerDeps)
   app.addHook('onRequest', async (_request, reply) => {
     reply.header('cache-control', 'no-store');
   });
-  app.get(`${base}/availability`, async (request) => {
-    const query = z.object({ network: networkModeSchema.optional() }).safeParse(request.query);
-    if (!query.success) return { available: false };
-    const available = (await service?.ready(query.data.network).catch(() => false)) ?? false;
-    const demoAvailable = Boolean(available && service?.hasDemoAccess(query.data.network));
-    return {
-      available,
-      ...(demoAvailable ? { demoAvailable: true } : {}),
-    };
-  });
+  app.get(
+    `${base}/availability`,
+    { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
+    async (request) => {
+      const query = z.object({ network: networkModeSchema.optional() }).safeParse(request.query);
+      if (!query.success) return { available: false };
+      const available =
+        (await service?.ready(query.data.network).catch(() => {
+          request.log.warn('Rulewright availability check failed');
+          return false;
+        })) ?? false;
+      const demoAvailable = Boolean(available && service?.hasDemoAccess(query.data.network));
+      return {
+        available,
+        ...(demoAvailable ? { demoAvailable: true } : {}),
+      };
+    },
+  );
 
   function context(request: FastifyRequest, reply: FastifyReply) {
     if (!service) {

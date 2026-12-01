@@ -91,6 +91,15 @@ function isTransientRpcFailure(error: unknown): boolean {
   return error instanceof BaseError ? error.walk(matches) !== null : matches(error);
 }
 
+function isAddressLimit(error: unknown): boolean {
+  const matches = (cause: unknown) =>
+    cause instanceof Error &&
+    /(?:too many (?:addresses|contracts)|(?:addresses|address count)[^.\n]*limit|limit[^.\n]*(?:addresses|address count))/i.test(
+      cause.message,
+    );
+  return error instanceof BaseError ? error.walk(matches) !== null : matches(error);
+}
+
 export class WorkflowV2Indexer {
   private stopped = false;
   private readonly abort = new AbortController();
@@ -199,7 +208,7 @@ export class WorkflowV2Indexer {
   private async runInventorySource(source: ChainSource) {
     while (!this.stopped) {
       try {
-        if (!(await this.pollInventory(source))) continue;
+        if (await this.pollInventory(source)) continue;
       } catch (err) {
         this.logger.error(
           { err, chain: source.chain, deployment: this.deployment },
@@ -223,7 +232,7 @@ export class WorkflowV2Indexer {
     ]);
     if (inventory.error) throw inventory.error;
     if (settlement.error) throw settlement.error;
-    if (!settlement.data) return true;
+    if (!settlement.data) return false;
 
     const floor = BigInt(startBlock) - 1n;
     const cursor = inventory.data ? BigInt(inventory.data.block_number) : floor;
@@ -252,8 +261,8 @@ export class WorkflowV2Indexer {
 
     // The settlement cursor advances only after it has discovered the Vaults in this range.
     const head = BigInt(settlement.data.block_number);
-    if (cursor >= head) return true;
-    const end = cursor + defaultMaxRange(chain);
+    if (cursor >= head) return false;
+    const end = cursor + (this.rangeByChain.get(chain) ?? defaultMaxRange(chain));
     const toBlock = end < head ? end : head;
     const { hash } = await client.getBlock({ blockNumber: toBlock });
     if (!hash) throw new Error('Workflow inventory block is not available.');
@@ -277,7 +286,7 @@ export class WorkflowV2Indexer {
       })),
     });
     if (error) throw error;
-    return data === true && toBlock === head;
+    return data === true && toBlock < head;
   }
 
   private async runSource(source: ChainSource) {
@@ -297,46 +306,23 @@ export class WorkflowV2Indexer {
     }
   }
 
-  private async rewindAfterReorg(source: ChainSource, previousBlock: bigint): Promise<void> {
+  private async rewindAfterReorg(
+    source: ChainSource,
+    previousBlock: bigint,
+    expectedHash: string,
+  ): Promise<void> {
     const floor = BigInt(source.startBlock) - 1n;
     const candidate = previousBlock - source.confirmations * 2n;
     const rewindTo = candidate > floor ? candidate : floor;
-    const scope = { deployment: this.deployment, chain: source.chain };
-
-    const deleteResults = await Promise.all([
-      ...(!isAutomationChain(source.chain)
-        ? [
-            this.db
-              .from('workflow_v2_outcomes')
-              .delete()
-              .match(scope)
-              .gt('block_number', Number(rewindTo)),
-          ]
-        : [
-            this.db
-              .from('workflow_v2_market_listings')
-              .delete()
-              .eq('deployment', this.deployment)
-              .gt('block_number', Number(rewindTo)),
-            this.db
-              .from('workflow_v2_runs')
-              .delete()
-              .eq('deployment', this.deployment)
-              .gt('lasna_block', Number(rewindTo)),
-          ]),
-    ]);
-    for (const result of deleteResults) {
-      if (result.error) throw result.error;
-    }
-
-    await this.upsert('workflow_v2_cursors', [
-      {
-        ...scope,
-        block_number: Number(rewindTo),
-        block_hash: null,
-        updated_at: new Date().toISOString(),
-      },
-    ]);
+    const { error } = await this.db.rpc('workflow_v2_rewind', {
+      p_deployment: this.deployment,
+      p_chain: source.chain,
+      p_expected_block: Number(previousBlock),
+      p_expected_hash: expectedHash,
+      p_block: Number(rewindTo),
+      p_floor: Number(floor),
+    });
+    if (error) throw error;
   }
 
   private async poll(source: ChainSource): Promise<{ caughtUp: boolean }> {
@@ -354,7 +340,7 @@ export class WorkflowV2Indexer {
         ? BigInt(data.block_number)
         : undefined;
     if (cursorBlock !== undefined && data?.block_hash && typeof client.getBlock === 'function') {
-      const currentBlock = await client.getBlock({ blockNumber: cursorBlock }).catch(() => null);
+      const currentBlock = await client.getBlock({ blockNumber: cursorBlock });
       if (
         currentBlock?.hash &&
         currentBlock.hash.toLowerCase() !== String(data.block_hash).toLowerCase()
@@ -369,7 +355,7 @@ export class WorkflowV2Indexer {
           },
           'Workflow V2 reorg detected; rewinding cursor',
         );
-        await this.rewindAfterReorg(source, cursorBlock);
+        await this.rewindAfterReorg(source, cursorBlock, String(data.block_hash));
         return { caughtUp: false };
       }
     }
@@ -382,7 +368,7 @@ export class WorkflowV2Indexer {
     const initialToBlock = fromBlock + maxSpan - 1n < head ? fromBlock + maxSpan - 1n : head;
     const lasna = isAutomationChain(chain);
 
-    const { toBlock, created } = await this.fetchFactoryLogsAdaptive(
+    const { toBlock, created, block } = await this.fetchFactoryLogsAdaptive(
       source,
       factory,
       lasna ? AGENT_FACTORY : VAULT_CREATED,
@@ -396,7 +382,11 @@ export class WorkflowV2Indexer {
       address: Address;
       owner: string;
       agent: string;
+      created_block: number;
     }> = [];
+    const listings = [];
+    const unpublished = [];
+    const rebinds = [];
     created.sort(
       (first, second) =>
         Number(first.blockNumber - second.blockNumber) || first.logIndex - second.logIndex,
@@ -411,6 +401,7 @@ export class WorkflowV2Indexer {
           ).toLowerCase() as Address,
           owner: log.args.owner.toLowerCase(),
           agent: log.args.agent.toLowerCase(),
+          created_block: Number(log.blockNumber),
         });
       } else if (log.eventName === 'Published') {
         const a = log.args;
@@ -423,34 +414,30 @@ export class WorkflowV2Indexer {
         if (keccak256(program) !== a.programHash)
           throw new Error('V2 listing program hash mismatch.');
         const decoded = decodeWorkflowV2(program);
-        await this.upsert('workflow_v2_market_listings', [
-          {
-            deployment: this.deployment,
-            chain: a.chain,
-            origin_chain: decoded.originChain,
-            trigger: decoded.trigger,
-            id: a.listing.toString(),
-            owner: a.owner.toLowerCase(),
-            agent: a.agent.toLowerCase(),
-            workflow_id: a.workflow,
-            program_hash: a.programHash,
-            program,
-            title: a.title,
-            description: a.description,
-            visible: true,
-            block_number: Number(log.blockNumber),
-            log_index: log.logIndex,
-          },
-        ]);
+        listings.push({
+          deployment: this.deployment,
+          chain: a.chain,
+          origin_chain: decoded.originChain,
+          trigger: decoded.trigger,
+          id: a.listing.toString(),
+          owner: a.owner.toLowerCase(),
+          agent: a.agent.toLowerCase(),
+          workflow_id: a.workflow,
+          program_hash: a.programHash,
+          program,
+          title: a.title,
+          description: a.description,
+          visible: true,
+          block_number: Number(log.blockNumber),
+          log_index: log.logIndex,
+        });
       } else if (log.eventName === 'Unpublished') {
-        const result = await this.db
-          .from('workflow_v2_market_listings')
-          .update({ visible: false })
-          .match({ deployment: this.deployment, id: log.args.listing.toString() });
-        if (result.error) throw result.error;
+        unpublished.push({
+          id: log.args.listing.toString(),
+          block_number: Number(log.blockNumber),
+        });
       }
     }
-    await this.upsert('workflow_v2_accounts', accounts);
     const known = await this.knownAddresses(
       chain,
       accounts.map((row) => row.address),
@@ -472,6 +459,12 @@ export class WorkflowV2Indexer {
     const outcomes = [];
     const cutoff = Date.now() - 24 * 60 * 60 * 1000;
     const blockHeaders = new Map<bigint, { time: number; hash: string | null }>();
+    if (block) {
+      blockHeaders.set(toBlock, {
+        time: Number(block.timestamp) * 1000,
+        hash: block.hash?.toLowerCase() ?? null,
+      });
+    }
     async function headerAt(blockNumber: bigint) {
       const cached = blockHeaders.get(blockNumber);
       if (cached !== undefined) return cached;
@@ -500,11 +493,13 @@ export class WorkflowV2Indexer {
       const address = log.address.toLowerCase();
       if (!trusted.has(address)) continue;
       if (log.eventName === 'AgentRebound') {
-        const result = await this.db
-          .from('workflow_v2_accounts')
-          .update({ agent: log.args.nextAgent.toLowerCase() })
-          .match({ deployment: this.deployment, chain, address });
-        if (result.error) throw result.error;
+        rebinds.push({
+          vault: address,
+          block_number: Number(log.blockNumber),
+          log_index: log.logIndex,
+          previous_agent: log.args.previousAgent.toLowerCase(),
+          next_agent: log.args.nextAgent.toLowerCase(),
+        });
         continue;
       }
       const row = {
@@ -519,6 +514,7 @@ export class WorkflowV2Indexer {
           agent: address,
           program_hash: log.args.programHash,
           title: log.args.title,
+          source_block: Number(log.blockNumber),
         });
       } else if (log.eventName === 'Dispatched') {
         const a = log.args;
@@ -555,26 +551,34 @@ export class WorkflowV2Indexer {
         });
       }
     }
-    await Promise.all([
-      this.upsert('workflow_v2_activations', activations),
-      this.upsert('workflow_v2_runs', runs),
-      this.upsert('workflow_v2_outcomes', outcomes),
-    ]);
-
-    const cursorHeader =
-      typeof client.getBlock === 'function' ? await headerAt(toBlock).catch(() => null) : null;
-    await this.upsert('workflow_v2_cursors', [
-      {
-        ...scope,
-        block_number: Number(toBlock),
-        ...(cursorHeader?.hash ? { block_hash: cursorHeader.hash } : {}),
-        updated_at: new Date().toISOString(),
-        ...(this.stageTelegram && cursorHeader
-          ? { block_time: new Date(cursorHeader.time).toISOString() }
-          : {}),
-      },
-    ]);
-    return { caughtUp: toBlock >= head };
+    const cursorHeader = typeof client.getBlock === 'function' ? await headerAt(toBlock) : null;
+    const cursorHash = cursorHeader?.hash ?? null;
+    if (typeof client.getBlock === 'function') {
+      const [latest, previous] = await Promise.all([
+        client.getBlock({ blockNumber: toBlock }),
+        cursorBlock !== undefined && data?.block_hash
+          ? client.getBlock({ blockNumber: cursorBlock })
+          : null,
+      ]);
+      if (
+        (latest.hash?.toLowerCase() ?? null) !== cursorHash ||
+        (previous && previous.hash?.toLowerCase() !== String(data?.block_hash).toLowerCase())
+      ) {
+        return { caughtUp: true };
+      }
+    }
+    const applied = await this.db.rpc('workflow_v2_apply_indexer_batch', {
+      p_deployment: this.deployment,
+      p_chain: chain,
+      p_expected_block: data?.block_number ?? null,
+      p_expected_hash: data?.block_hash ?? null,
+      p_block: Number(toBlock),
+      p_hash: cursorHash,
+      p_time: this.stageTelegram && cursorHeader ? new Date(cursorHeader.time).toISOString() : null,
+      p_events: { accounts, listings, unpublished, rebinds, activations, runs, outcomes },
+    });
+    if (applied.error) throw applied.error;
+    return { caughtUp: applied.data !== true || toBlock >= head };
   }
 
   private async fetchFactoryLogsAdaptive(
@@ -586,6 +590,10 @@ export class WorkflowV2Indexer {
   ) {
     let toBlock = initialToBlock;
     while (true) {
+      const block =
+        typeof source.client.getBlock === 'function'
+          ? await source.client.getBlock({ blockNumber: toBlock })
+          : null;
       try {
         const created = await source.client.getLogs({
           address: factory,
@@ -594,14 +602,7 @@ export class WorkflowV2Indexer {
           toBlock,
           strict: true,
         });
-        const span = toBlock - fromBlock + 1n;
-        const limit = this.rangeByChain.get(source.chain) ?? defaultMaxRange(source.chain);
-        if (toBlock === initialToBlock && span === limit && limit < defaultMaxRange(source.chain)) {
-          const grown = limit * 2n;
-          const cap = defaultMaxRange(source.chain);
-          this.rangeByChain.set(source.chain, grown < cap ? grown : cap);
-        }
-        return { toBlock, created };
+        return { toBlock, created, block };
       } catch (err) {
         if (isTransientRpcFailure(err) || toBlock <= fromBlock) throw err;
         const half = (toBlock - fromBlock + 1n) / 2n;
@@ -641,7 +642,7 @@ export class WorkflowV2Indexer {
         return await readLogs([...addresses], startBlock, endBlock);
       } catch (err) {
         if (isTransientRpcFailure(err)) throw err;
-        if (addresses.length > 1) {
+        if (addresses.length > 1 && (endBlock === startBlock || isAddressLimit(err))) {
           const mid = Math.ceil(addresses.length / 2);
           const left = await fetchChunk(addresses.slice(0, mid), startBlock, endBlock);
           const right = await fetchChunk(addresses.slice(mid), startBlock, endBlock);
@@ -649,6 +650,9 @@ export class WorkflowV2Indexer {
         }
         if (endBlock > startBlock) {
           const mid = startBlock + (endBlock - startBlock) / 2n;
+          const reduced = mid - startBlock + 1n;
+          const current = this.rangeByChain.get(source.chain) ?? defaultMaxRange(source.chain);
+          if (reduced < current) this.rangeByChain.set(source.chain, reduced);
           const left = await fetchChunk(addresses, startBlock, mid);
           const right = await fetchChunk(addresses, mid + 1n, endBlock);
           return [...left, ...right] as KnownLogs;
@@ -687,12 +691,5 @@ export class WorkflowV2Indexer {
       if (!data || data.length < ACCOUNT_PAGE_SIZE) break;
     }
     return [...known];
-  }
-
-  private async upsert(table: string, rows: Record<string, unknown>[]) {
-    for (let start = 0; start < rows.length; start += 100) {
-      const { error } = await this.db.from(table).upsert(rows.slice(start, start + 100));
-      if (error) throw error;
-    }
   }
 }

@@ -5,6 +5,7 @@ import {
   fundsChainsFor,
   getChain,
   workflowAgentV2Abi,
+  workflowV2RecentRunsResponseSchema,
   workflowVaultV2Abi,
 } from '@rulebook/shared';
 import { createPublicClient, http, isAddressEqual, parseEventLogs } from 'viem';
@@ -15,6 +16,16 @@ const evidence = JSON.parse(
     'utf8',
   ),
 );
+const published = JSON.parse(
+  await readFile(
+    new URL('../deployments/workflows-v2-mainnet-proofs.json', import.meta.url),
+    'utf8',
+  ),
+);
+assert.ok(isAddressEqual(published.factory, evidence.agentFactory));
+const { runs: publishedRuns } = workflowV2RecentRunsResponseSchema.parse(published);
+const publishedById = new Map(publishedRuns.map((run) => [run.id, run]));
+assert.equal(publishedById.size, publishedRuns.length, 'Duplicate published run');
 assert.equal(evidence.network, 'mainnet');
 const automationChainId = automationChainFor(evidence.network);
 assert.equal(evidence.automationChainId, automationChainId);
@@ -95,6 +106,7 @@ for (const { chainId, vault, retiredStaleWorkflows, sweep, schedule } of chains)
     checkCleanup(chainId, recipe.title, recipe.cleanup);
 
     for (const [index, run] of recipe.runs.entries()) {
+      assert.ok(publishedById.has(run.runId), `Missing release run in public proofs: ${run.runId}`);
       const label = `${getChain(chainId).name} ${recipe.title} #${index + 1}`;
       checkReceipt(recipe.originChainId, `${label} origin`, run.originTransaction);
       checkReceipt(automationChainId, `${label} Dispatched`, run.lasnaTransaction, (logs) => {
@@ -134,6 +146,44 @@ for (const { chainId, vault, retiredStaleWorkflows, sweep, schedule } of chains)
       });
     }
   }
+}
+
+for (const run of publishedRuns) {
+  const record = evidence.chains[run.chain];
+  assert.equal(run.status, 'confirmed');
+  assert.ok(record, `Unknown funds chain ${run.chain}`);
+  const label = `Public proof ${run.id}`;
+  checkReceipt(run.originChain, `${label} origin`, run.originTransaction);
+  checkReceipt(automationChainId, `${label} dispatch`, run.lasnaTransaction, (logs) => {
+    const dispatch = parseEventLogs({ abi: workflowAgentV2Abi, eventName: 'Dispatched', logs });
+    assert.ok(
+      dispatch.some(
+        ({ address, args }) =>
+          isAddressEqual(address, evidence.agent) &&
+          args.runId === run.id &&
+          args.chain === run.chain &&
+          args.programHash === run.programHash &&
+          args.originChain === run.originChain &&
+          args.originTransaction === run.originTransaction &&
+          args.originLogIndex.toString() === run.originLogIndex &&
+          Number(args.expiresAt) === run.expiresAt,
+      ),
+      `Published run ${run.id} does not match its dispatch`,
+    );
+  });
+  checkReceipt(run.chain, `${label} settlement`, run.destinationTransaction, (logs) => {
+    const outcomes = parseEventLogs({ abi: workflowVaultV2Abi, eventName: 'Outcome', logs });
+    assert.ok(
+      outcomes.some(
+        ({ address, args }) =>
+          isAddressEqual(address, record.vault) &&
+          args.runId === run.id &&
+          args.path === run.path &&
+          args.status === 1,
+      ),
+      `Published run ${run.id} does not match its outcome`,
+    );
+  });
 }
 
 const rows = await Promise.all(checks);

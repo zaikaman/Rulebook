@@ -65,7 +65,7 @@ export function withNetworkQuery(path: string, mode: NetworkMode, alwaysInclude 
   const [pathname = '', rawSearch = ''] = basePath.split('?');
   const params = new URLSearchParams(rawSearch);
   params.delete('network');
-  if (alwaysInclude || mode === 'mainnet') {
+  if (alwaysInclude || mode === 'mainnet' || getStoredNetworkMode() !== mode) {
     params.set('network', mode);
   }
   const query = params.toString();

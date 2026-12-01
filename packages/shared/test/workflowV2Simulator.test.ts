@@ -1,4 +1,4 @@
-import { parseUnits } from 'viem';
+import { parseUnits, zeroAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,6 +6,7 @@ import {
   createWorkflowV2Recipe,
   emptyDraft,
   emptySimulationScenario,
+  formatUsdPrice,
   requiredSimulationInputs,
   simulateWorkflowV2Draft,
   simulateWorkflowV2Program,
@@ -573,7 +574,56 @@ describe('simulateWorkflowV2Program', () => {
 });
 
 describe('simulateWorkflowV2Draft & buildSimulationPresets', () => {
-  it('simulates an incomplete draft without requiring title, slippage, or recipient', () => {
+  it('ignores zero-value trigger observations and owner payments before walking the graph', () => {
+    for (const trigger of [T.payment, T.transfer, T.price]) {
+      const result = simulateWorkflowV2Program(makeProgram({ trigger }), {
+        observedAmount: 0n,
+        price: 0n,
+      });
+      expect(result).toMatchObject({ outcome: 'skipped', reason: 'zero_amount', trace: [] });
+    }
+    expect(
+      simulateWorkflowV2Program(makeProgram({ trigger: T.payment }), {
+        observedAmount: 1_000_000n,
+        actor: recipient,
+        owner: recipient,
+      }),
+    ).toMatchObject({ outcome: 'skipped', reason: 'owner_payment', trace: [] });
+  });
+
+  it('uses quoted sell proceeds for the following USDC send', () => {
+    const program = makeProgram({
+      trigger: T.schedule,
+      interval: 120,
+      wethCap: parseUnits('1', 18),
+      usdcCap: parseUnits('7', 6),
+      slippage: 100,
+      nodes: [
+        {
+          check: 0,
+          yes: 0,
+          no: 0,
+          value: 0n,
+          upper: 0n,
+          actions: [
+            { kind: A.sell, unit: U.fixed, amount: parseUnits('1', 18), account: zeroAddress },
+            { kind: A.send, unit: U.fixed, amount: parseUnits('7', 6), account: recipient },
+          ],
+        },
+      ],
+    });
+    const input = { vaultUsdcBalance: parseUnits('1', 6), vaultWethBalance: parseUnits('1', 18) };
+    expect(simulateWorkflowV2Program(program, input).reason).toBe('missing_inputs');
+    expect(
+      simulateWorkflowV2Program(program, { ...input, sellProceedsUsdc: parseUnits('6', 6) })
+        .outcome,
+    ).toBe('would_execute');
+    expect(
+      simulateWorkflowV2Program(program, { ...input, sellProceedsUsdc: parseUnits('5', 6) }).reason,
+    ).toBe('insufficient_vault_balance');
+  });
+
+  it('rejects an invalid recipient and simulates a valid draft without a title', () => {
     const draft: V2Draft = {
       ...emptyDraft(),
       trigger: T.payment,
@@ -589,15 +639,27 @@ describe('simulateWorkflowV2Draft & buildSimulationPresets', () => {
       },
     };
 
-    const result = simulateWorkflowV2Draft(draft, {
+    const scenario = {
       ...emptySimulationScenario(),
       observedAmount: '0.60',
-    });
+    };
+    expect(simulateWorkflowV2Draft(draft, scenario).reason).toBe('invalid_draft');
+    const valid = {
+      ...draft,
+      root: {
+        check: C.amountAtLeast,
+        value: '0.5',
+        upper: '',
+        yes: { steps: [{ kind: A.send, unit: U.fixed, amount: '0.25', recipient }] },
+        no: { steps: [] },
+      },
+    };
+    const result = simulateWorkflowV2Draft(valid, scenario);
     expect(result.outcome).toBe('would_execute');
     expect(result.leafIndex).toBe(1);
     expect(result.totalUsdcSpent).toBe(parseUnits('0.25', 6));
 
-    const missing = simulateWorkflowV2Draft(draft, emptySimulationScenario());
+    const missing = simulateWorkflowV2Draft(valid, emptySimulationScenario());
     expect(missing.outcome).toBe('incomplete');
     expect(missing.missingFields).toContain('Incoming payment (USDC)');
   });
@@ -620,13 +682,26 @@ describe('simulateWorkflowV2Draft & buildSimulationPresets', () => {
     );
     expect(
       simulateWorkflowV2Draft(
-        { ...draft, trigger: T.schedule },
+        { ...draft, trigger: T.schedule, interval: '120' },
         { ...scenario, observedAmount: '0.20', actor: 'unfinished' },
       ).outcome,
     ).toBe('would_execute');
   });
 
   it('builds concrete presets and field requirements across recipes', () => {
+    expect(formatUsdPrice(parseUnits('9007199254740993.5', 18))).toBe('$9,007,199,254,740,993.5');
+    const transferDraft = toDraft(
+      createWorkflowV2Recipe('large-transfer-alert', {
+        token: sender,
+        watchedWallet: recipient,
+        minimumTransferRaw: '10',
+      }),
+      'Large transfer',
+    );
+    expect(
+      simulateWorkflowV2Draft(transferDraft, { ...emptySimulationScenario(), observedAmount: '10' })
+        .outcome,
+    ).toBe('would_execute');
     const sweepDraft = toDraft(
       createWorkflowV2Recipe('income-sweep', recipeValues),
       'Income sweep',
@@ -656,11 +731,21 @@ describe('simulateWorkflowV2Draft & buildSimulationPresets', () => {
     const extremePresets = buildSimulationPresets(extremeTrailDraft);
     const extremeDrop = extremePresets.find((p) => p.id === 'trailing-drop')!;
     expect(Number(extremeDrop.scenario.price)).toBeGreaterThan(0);
+    const extremeResult = simulateWorkflowV2Draft(extremeTrailDraft, {
+      ...emptySimulationScenario(),
+      ...extremeDrop.scenario,
+    });
+    expect(extremeResult.outcome).toBe('would_execute');
+    expect(extremeResult.trace[0]?.matched).toBe(false);
+    expect(extremeResult.trace[1]?.matched).toBe(true);
+    const invalidTrail = extremeTrailDraft.root;
+    if ('steps' in invalidTrail || 'steps' in invalidTrail.no)
+      throw new Error('Expected trailing-stop tree');
     expect(
-      simulateWorkflowV2Draft(extremeTrailDraft, {
-        ...emptySimulationScenario(),
-        ...extremeDrop.scenario,
-      }).outcome,
-    ).toBe('would_execute');
+      buildSimulationPresets({
+        ...extremeTrailDraft,
+        root: { ...invalidTrail, no: { ...invalidTrail.no, value: '100' } },
+      }).some((preset) => preset.id === 'trailing-drop'),
+    ).toBe(false);
   });
 });

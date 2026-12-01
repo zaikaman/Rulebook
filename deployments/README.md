@@ -1,4 +1,4 @@
-# Testnet deployment records
+# Workflow V2 deployment records
 
 The JSON files here record the current factories: their deployment transactions, addresses,
 deployers, source commits, and explorer links. For each deployment-script run, the commit
@@ -19,12 +19,14 @@ sources. Its bytecode hashes still identify exactly what is running, but `commit
 base revision. Replace `source` and `dirty` with `"commit"` once a commit contains that exact
 source, and redeploy from the commit when reproducible evidence is required.
 
-The backend, the frontend, and the release job use the active testnet deployment in
-`workflows-v2.json`. The November 28, 2026 smoke receipts cover the promoted ERC-1967 proxies
-on Lasna, Unichain Sepolia, and Base Sepolia. [Active testnet evidence](../docs/submission-evidence.md#active-testnet-deployment)
+The backend, frontend, and release job use separate Testnet and Mainnet deployment records.
 
-- [Workflow V2 factories](./workflows-v2.json)
-- [Published smoke receipts](./workflows-v2-smoke.json)
+- **Testnet** covers Reactive Lasna, Unichain Sepolia, and Base Sepolia. [Factories](./workflows-v2.json) · [Smoke receipts](./workflows-v2-smoke.json)
+- **Mainnet** covers Reactive Mainnet, Unichain, and Base. [Factories](./workflows-v2-mainnet.json) · [Smoke receipts](./workflows-v2-mainnet-smoke.json) · [Published run proofs](./workflows-v2-mainnet-proofs.json)
+
+CI checks both factory records against compiled artifacts and requires the Base factory in each environment. The deployment job also checks the live contracts. Use `npm run verify:evidence` to recheck the Mainnet receipts.
+
+The November 28 Testnet smoke runner exited with code `1`. The published evidence was reconciled from the on-chain receipts. The exit code records the runner process, and the receipt status records each transaction outcome.
 
 ## Deploy and verify a testnet candidate
 

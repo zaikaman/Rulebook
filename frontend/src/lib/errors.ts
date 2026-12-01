@@ -273,7 +273,8 @@ const ERROR_COPY: ReadonlyArray<{ signature: string; message: string }> = [
   },
   {
     signature: 'BudgetBlocked()',
-    message: 'The execution credit balance is too low to continue.',
+    message:
+      'The weekly spending budget still blocks this workflow. Increase the applicable limit or wait for it to reset before resuming or retrying.',
   },
 ];
 

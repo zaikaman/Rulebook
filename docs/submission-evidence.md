@@ -29,6 +29,8 @@ The Base Mainnet (8453) Vault factory was deployed from the same source revision
 
 [Base Vault factory 0x4ffaff13393e73e775c2d3160bc8036ba45123d5](https://basescan.org/address/0x4ffaff13393e73e775c2d3160bc8036ba45123d5) · [Factory creation receipt](https://basescan.org/tx/0x2efc2de62b9a0008b40b76a4726e36e5cb7d23310685e3c4e7ba8b5a6395d8a0)
 
+The Base Mainnet proof runs settled through Vault `0x4DdF336d9c12E390A541F43F2e222953fbb749fe`. [Base Mainnet proof Vault](https://basescan.org/address/0x4DdF336d9c12E390A541F43F2e222953fbb749fe)
+
 ## Mainnet release receipt trails
 
 The release checks exercised both income-sweep branches and a scheduled USDC-to-WETH buy on each mainnet settlement chain. All amounts are real USDC. [Release smoke record](../deployments/workflows-v2-mainnet-smoke.json)

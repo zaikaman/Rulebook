@@ -81,9 +81,7 @@ test('simulates a multi-branch income sweep and highlights the exact canvas path
   await expect(priorSpending).toBeVisible();
 });
 
-test('simulates trailing stop drop and per-run cap blocks with live canvas highlight', async ({
-  page,
-}, testInfo) => {
+test('simulates a trailing stop and rejects an invalid per-run cap', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 940 });
   await page.goto(`${FIXTURE_FRONTEND_URL}/workflows/new`);
 
@@ -127,7 +125,8 @@ test('simulates trailing stop drop and per-run cap blocks with live canvas highl
   await page.getByRole('button', { name: 'Workflow settings' }).click();
   await inspector.getByLabel('Maximum WETH per run').fill('0.01');
   await inspector.getByRole('button', { name: 'Test', exact: true }).click();
-  await expect(verdict).toContainText('Blocked by per-run WETH cap');
+  await expect(verdict).toContainText('Workflow needs configuration');
+  await expect(verdict).toContainText('0.05 WETH');
 });
 
 test('shows a scheduled run as soon as the Test inspector opens', async ({ page }, testInfo) => {
