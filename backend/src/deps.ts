@@ -9,17 +9,29 @@ export interface IndexerCursorHealth {
   readonly updated_at: string;
 }
 
+export interface RpcHealth {
+  readonly chain_id: number;
+  readonly rpc_ok: boolean;
+  readonly confirmedHead?: number | null;
+}
+
+export interface IndexerChainScope {
+  readonly deployment: string;
+  readonly chain: number;
+}
+
 export interface IndexerHealthSnapshot {
   readonly lag_seconds: number;
   readonly cursors: readonly IndexerCursorHealth[];
   readonly expected_chains?: number;
+  readonly scopes?: readonly IndexerChainScope[];
 }
 
 /** Everything the HTTP layer needs, injected so tests can run without Supabase or RPC. */
 export interface ServerDeps {
   readonly config: AppConfig;
   readonly databaseReachable: () => Promise<boolean>;
-  readonly rpcHealth: () => Promise<Array<{ chain_id: number; rpc_ok: boolean }>>;
+  readonly rpcHealth: () => Promise<RpcHealth[]>;
   readonly indexerHealth?: () => Promise<IndexerHealthSnapshot>;
   readonly telegram?: TelegramService;
   readonly rulewright?: RulewrightService;

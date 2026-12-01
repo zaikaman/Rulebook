@@ -76,7 +76,7 @@ describe('simulateWorkflowV2Program', () => {
 
     // 0: amountAtLeast 1 USDC -> yes: 1 (send 0.2), no: 2 (amountAtLeast 0.25 -> yes: 3 (send 0.05), no: 4 (skip))
     const large = simulateWorkflowV2Program(program, {
-      observedAmount: parseUnits('1', 6),
+      observedAmount: parseUnits('1.20', 6),
     });
     expect(large.outcome).toBe('would_execute');
     expect(large.leafIndex).toBe(1);
@@ -94,10 +94,42 @@ describe('simulateWorkflowV2Program', () => {
     const small = simulateWorkflowV2Program(program, {
       observedAmount: parseUnits('0.10', 6),
     });
-    expect(small.outcome).toBe('skipped');
+    expect(small.outcome).toBe('no_dispatch');
+    expect(small.detail).toBe(
+      'No callback requested. The payment stays in the Vault, and no run appears in Activity.',
+    );
     expect(small.reason).toBe('empty_path');
     expect(small.leafIndex).toBe(4);
     expect(small.actions).toHaveLength(0);
+  });
+
+  it('reports no dispatch for an amount-filtered generic transfer', () => {
+    const payment = createWorkflowV2Recipe('income-sweep', recipeValues);
+    const result = simulateWorkflowV2Program(
+      { ...payment, trigger: T.transfer },
+      {
+        observedAmount: parseUnits('0.10', 6),
+      },
+    );
+
+    expect(result.outcome).toBe('no_dispatch');
+    expect(result.detail).toBe('No callback requested. No run appears in Activity.');
+  });
+
+  it('retains the Vault skip when the Agent leaves a balance check for the Vault', () => {
+    const payment = createWorkflowV2Recipe('income-sweep', recipeValues);
+    const [root, payout, , , empty] = payment.nodes;
+    const nodes = [{ ...root!, check: C.usdcBelow, yes: 1, no: 2 }, payout!, empty!];
+    const result = simulateWorkflowV2Program(
+      { ...payment, nodes },
+      {
+        observedAmount: parseUnits('1.20', 6),
+        vaultUsdcBalance: parseUnits('2', 6),
+      },
+    );
+
+    expect(result.outcome).toBe('skipped');
+    expect(result.detail).toContain('Vault records SKIPPED');
   });
 
   it('walks a 3-deep custom condition tree to the exact leaf', () => {

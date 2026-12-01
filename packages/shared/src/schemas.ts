@@ -92,11 +92,22 @@ export const callbackRecordSchema = z.object({
 });
 export type CallbackRecord = z.infer<typeof callbackRecordSchema>;
 
+export const indexerBacklogSchema = z.object({
+  deployment: z.string(),
+  chain_id: chainIdSchema,
+  cursor_block: z.number().int().nonnegative().nullable(),
+  confirmed_head: z.number().int().nonnegative().nullable(),
+  behind_blocks: z.number().int().nonnegative().nullable(),
+  status: z.enum(['caught_up', 'within_tolerance', 'lagging', 'missing_cursor', 'rpc_unavailable']),
+});
+export type IndexerBacklog = z.infer<typeof indexerBacklogSchema>;
+
 export const healthSchema = z.object({
   status: z.enum(['ok', 'degraded', 'down']),
   indexer: z.object({
     enabled: z.boolean(),
     lag_seconds: z.number().int().nonnegative(),
+    backlog: z.array(indexerBacklogSchema).optional(),
     cursors: z.array(
       z.object({
         chain_id: chainIdSchema,

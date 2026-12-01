@@ -70,7 +70,13 @@ export interface SimulatedAction {
 }
 
 export type SimulationOutcome =
-  'would_execute' | 'in_grace_period' | 'skipped' | 'blocked_cap' | 'expired' | 'incomplete';
+  | 'would_execute'
+  | 'in_grace_period'
+  | 'no_dispatch'
+  | 'skipped'
+  | 'blocked_cap'
+  | 'expired'
+  | 'incomplete';
 
 export type SimulationReason =
   | 'ok'
@@ -460,6 +466,53 @@ function triggerRejection(program: WorkflowV2Program, input: WorkflowV2Simulatio
   }
 }
 
+// The Agent checks amount and sender and leaves Vault-only checks open on both branches.
+function transferMayDispatch(
+  program: WorkflowV2Program,
+  input: WorkflowV2SimulationInput,
+  index = 0,
+  remaining = program.nodes.length,
+): boolean {
+  const node = program.nodes[index];
+  if (!node || remaining === 0) return false;
+  const observed = input.observedAmount ?? 0n;
+  if (node.check === 0) {
+    let usdc = 0n;
+    for (const action of node.actions) {
+      if (action.kind === A.alert) continue;
+      if (action.unit === U.percent) {
+        const amount = (observed * action.amount) / BPS;
+        if (amount === 0n) return false;
+        usdc += amount;
+      } else if (action.kind === A.refill) {
+        usdc += 1n;
+      } else if (action.kind !== A.sell) {
+        usdc += action.amount;
+      }
+    }
+    return (
+      node.actions.length > 0 &&
+      usdc <= program.usdcCap &&
+      (program.trigger !== T.payment || usdc <= observed)
+    );
+  }
+  const mayDispatch = (next: number) => transferMayDispatch(program, input, next, remaining - 1);
+  switch (node.check) {
+    case C.amountAtLeast:
+      return mayDispatch(observed >= node.value ? node.yes : node.no);
+    case C.amountAbove:
+      return mayDispatch(observed > node.value ? node.yes : node.no);
+    case C.paymentFrom:
+      return mayDispatch(
+        (input.actor ?? ZERO_ADDRESS).toLowerCase() === program.subject.toLowerCase()
+          ? node.yes
+          : node.no,
+      );
+    default:
+      return mayDispatch(node.yes) || mayDispatch(node.no);
+  }
+}
+
 export function simulateWorkflowV2Program(
   program: WorkflowV2Program,
   input: WorkflowV2SimulationInput = {},
@@ -546,12 +599,17 @@ export function simulateWorkflowV2Program(
   }
 
   if (leaf.actions.length === 0) {
+    const isTransferTrigger = program.trigger === T.payment || program.trigger === T.transfer;
+    const filtered = isTransferTrigger && !transferMayDispatch(program, input);
     return {
-      outcome: 'skipped',
+      outcome: filtered ? 'no_dispatch' : 'skipped',
       reason: 'empty_path',
-      headline: 'Skipped — matched Do nothing',
-      detail:
-        'The scenario reached an empty path, so the Vault records SKIPPED and spends nothing.',
+      headline: filtered ? 'Matched Do nothing' : 'Skipped — matched Do nothing',
+      detail: filtered
+        ? program.trigger === T.payment
+          ? 'No callback requested. The payment stays in the Vault, and no run appears in Activity.'
+          : 'No callback requested. No run appears in Activity.'
+        : 'The scenario reached an empty path, so the Vault records SKIPPED and spends nothing.',
       leafIndex: cursor,
       trace,
       actions: [],

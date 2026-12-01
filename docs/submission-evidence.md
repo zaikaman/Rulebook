@@ -69,9 +69,24 @@ Amounts are in test USDC. Each proof opens without a wallet. The three explorer 
 | Base Sepolia       | 0.60 in, 0.05 sent        | [USDC transfer](https://base-sepolia.blockscout.com/tx/0xfae706f05380beb2d83373338acd306034ad8919548b9999b9f824dd48a2c516)     | [Lasna reaction](https://lasna.reactscan.net/tx/0x2ad87442ff7710b450a9fc1c4aece3e1ed75ecfe84328c1df9b6372dfaec5f33) | [Vault callback](https://base-sepolia.blockscout.com/tx/0xe01a2cd900297c089b7ceece86c117a98de01083b5a1b3d40b022083a9485dad)     | [Open proof](https://rulebook-chi.vercel.app/runs/0xc19cb6b78609c87e0eb011589c0fd80fb9544d6fa7ca9cd524da924a8c644083?network=testnet) |
 | Base Sepolia       | Scheduled buy, 0.20 spent | [Lasna tick](https://lasna.reactscan.net/tx/0x5b54f6f4496906e10ce397c713709d11d76860582d25526578b8ec981789c880)                | [Lasna reaction](https://lasna.reactscan.net/tx/0x176c1eb3026b464a6cbf2e66d18c7fe60db58792249603d8e58add100989055a) | [Vault callback](https://base-sepolia.blockscout.com/tx/0xdbd106931705b3bd602af3f450c48f8cc4d878f0c980a1358d373d9c0390119e)     | [Open proof](https://rulebook-chi.vercel.app/runs/0xc2bd27dd53053da6eb65c0379216aa06dc5c9e5332db294a73fc715a10c11477?network=testnet) |
 
+## Queued testnet event that later settled
+
+A 0.01 test USDC transfer on Base Sepolia triggered a workflow that settled on Unichain Sepolia. Lasna queued the event and later dispatched it under the same run ID. [Open the public recovery proof](https://rulebook-chi.vercel.app/runs/0x42295b622bd5a7dac7c51de388db134152f370472ec126293a6c41d3280033be?network=testnet)
+
+Run ID `0x42295b622bd5a7dac7c51de388db134152f370472ec126293a6c41d3280033be`
+
+| Step       | Network          | What the receipt proves                                                                                                                                   | Receipt                                                                                                                             |
+| ---------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Transfer   | Base Sepolia     | USDC emitted a 0.01 test USDC `Transfer` to the watched wallet at log index 11.                                                                           | [Origin receipt](https://base-sepolia.blockscout.com/tx/0x4516ab2bda0e857560600f88c887dfb68c2dbd9af9cedbdb8f6ba9daf44d5b1f)         |
+| Queue      | Reactive Lasna   | The Agent emitted `Queued` with the run ID and the observed 0.01 test USDC.                                                                               | [Queue receipt](https://lasna.reactscan.net/tx/0xb73b7dcb967335c56290a858fa2aeed85aa4aa8073743dcb48a049a50a948bb1)                  |
+| Dispatch   | Reactive Lasna   | Seven Lasna blocks later, `Dispatched` linked the same run ID to the Base Sepolia transaction and log index and requested a callback on Unichain Sepolia. | [Dispatch receipt](https://lasna.reactscan.net/tx/0xe95c6c2ba40dae28a1387e0b8eb4f4367740e8e2add8145ed4812b687d2555cd)               |
+| Settlement | Unichain Sepolia | The Vault recorded a confirmed `Outcome` for that run ID and a `Step` spending 0.01 test USDC.                                                            | [Settlement receipt](https://unichain-sepolia.blockscout.com/tx/0x1eac4e0b36f825b266879e7dc691d3082ce75920d128650cc178ed619f7638d1) |
+
+The separate weekly-budget race test checks retry and replay protection. [Automated evidence](../README.md#recovery-case-weekly-budget-race)
+
 ## Trace a receipt through the code
 
-Run `npm run verify:evidence` from the repository root to check the recorded Mainnet and Testnet trails against public RPCs. You can also trace a run by hand using the three receipts. [Receipt verifier](../scripts/verify-evidence.mjs)
+Run `npm run verify:evidence` from the repository root to check the featured Mainnet sweep and release smoke trails against public RPCs. You can also trace a run by hand using the three receipts. [Receipt verifier](../scripts/verify-evidence.mjs)
 
 1. **Origin.** In a payment receipt, find the USDC `Transfer` into the Vault. In a scheduled run, find the `Cron100` tick on Reactive Lasna or Reactive Mainnet.
 2. **Reactive.** In the Reactive receipt, find `Dispatched` from the Agent proxy. Follow `react` into the delegated implementation. It matches the subscription and packs the origin chain, transaction, log index, and observation into a callback request. [Agent entry point](../contracts/src/workflow/v2/WorkflowAgentV2.sol) · [Reaction and dispatch](../contracts/src/workflow/v2/WorkflowAgentReactV2.sol)
@@ -91,13 +106,13 @@ See the verification table for the current Foundry, Vitest, and Playwright case 
 
 ## Submission checklist
 
-| Requirement                              | Result                                                                                                         |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Public source repository and MIT license | [Public GitHub repository](https://github.com/zaikaman/Rulebook) with the [MIT license](../LICENSE).           |
-| Active Workflow V2 factories             | [Mainnet addresses](../README.md#deployed-contracts) and [testnet records](../deployments/workflows-v2.json).  |
-| Origin → Reactive → callback             | [Seven mainnet trails](#mainnet-income-sweep) and [six testnet trails](#complete-transaction-trails).          |
-| Hosted app                               | [rulebook-chi.vercel.app](https://rulebook-chi.vercel.app).                                                    |
-| Demo video under three minutes           | [2:48 demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) and [written walkthrough](demo/README.md). |
+| Requirement                              | Result                                                                                                                                                                           |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public source repository and MIT license | [Public GitHub repository](https://github.com/zaikaman/Rulebook) with the [MIT license](../LICENSE).                                                                             |
+| Active Workflow V2 factories             | [Mainnet addresses](../README.md#deployed-contracts) and [testnet records](../deployments/workflows-v2.json).                                                                    |
+| Origin → Reactive → callback             | [Seven mainnet trails](#mainnet-income-sweep) plus [six testnet smoke trails](#complete-transaction-trails) and [one queued recovery](#queued-testnet-event-that-later-settled). |
+| Hosted app                               | [rulebook-chi.vercel.app](https://rulebook-chi.vercel.app).                                                                                                                      |
+| Demo video under three minutes           | [2:48 demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) and [written walkthrough](demo/README.md).                                                                   |
 
 - [Hosted app](https://rulebook-chi.vercel.app)
 - [Public repository](https://github.com/zaikaman/Rulebook)

@@ -161,19 +161,18 @@ export function clientFor(clients: ChainClients, chainId: number): PublicClient 
   throw new Error(`No RPC client configured for chain ${chainId}`);
 }
 
-/** True when the chain answers a `blockNumber` read within 4 seconds. */
-export async function ping(client: PublicClient): Promise<boolean> {
+/** Reads the latest block number within the RPC health check deadline. */
+export async function readRpcHead(client: PublicClient): Promise<bigint | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await Promise.race([
+    return await Promise.race([
       client.getBlockNumber({ cacheTime: 0 }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('RPC ping timed out')), 4_000);
       }),
     ]);
-    return true;
   } catch {
-    return false;
+    return null;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }

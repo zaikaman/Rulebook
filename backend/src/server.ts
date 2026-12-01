@@ -24,7 +24,7 @@ import {
   baseSepoliaChain,
   createChainClients,
   lasnaChain,
-  ping,
+  readRpcHead,
   reactiveMainnetChain,
   unichainMainnetChain,
   unichainSepoliaChain,
@@ -33,7 +33,7 @@ import {
 import { createLasnaCallbackReader } from './chain/lasnaCallbacks.js';
 import { loadConfig } from './config.js';
 import { createServiceClient, probeDatabase } from './db/client.js';
-import type { IndexerHealthSnapshot, ServerDeps } from './deps.js';
+import type { IndexerChainScope, IndexerHealthSnapshot, RpcHealth, ServerDeps } from './deps.js';
 import { registerRoutes } from './api/routes/index.js';
 import { registerMainnetEvidence } from './jobs/mainnetEvidence.js';
 import { TelegramDatabase, TelegramService, telegramOwnership } from './telegram/service.js';
@@ -41,6 +41,7 @@ import { TelegramPoller } from './telegram/poller.js';
 import { TelegramWorker } from './telegram/worker.js';
 import { TelegramFundingAlerts } from './telegram/fundingAlerts.js';
 import { WorkflowTelegramAlerts } from './telegram/workflowAlerts.js';
+import { workflowConfirmationDepth } from './workflows/finality.js';
 import { WorkflowV2Indexer } from './workflows/indexerV2.js';
 import { registerWorkflowV2Routes } from './workflows/routesV2.js';
 import { RulewrightService } from './rulewright/service.js';
@@ -109,7 +110,7 @@ export async function buildRpcHealthChecks(
   clients: ChainClients,
   v2?: WorkflowV2Deployment,
   v2Mainnet?: WorkflowV2MainnetDeployment,
-): Promise<Array<{ chain_id: number; rpc_ok: boolean }>> {
+): Promise<RpcHealth[]> {
   const targets: Array<{ chain_id: number; client: ChainClients['lasna'] }> = [];
   if (v2 || !v2Mainnet) {
     targets.push(
@@ -130,7 +131,15 @@ export async function buildRpcHealthChecks(
     }
   }
   return Promise.all(
-    targets.map(async ({ chain_id, client }) => ({ chain_id, rpc_ok: await ping(client) })),
+    targets.map(async ({ chain_id, client }) => {
+      const head = await readRpcHead(client);
+      const depth = workflowConfirmationDepth(chain_id);
+      return {
+        chain_id,
+        rpc_ok: head !== null,
+        confirmedHead: head === null ? null : Number(head > depth ? head - depth : 0n),
+      };
+    }),
   );
 }
 
@@ -140,7 +149,7 @@ export async function buildIndexerHealth(
   v2?: WorkflowV2Deployment,
   v2Mainnet?: WorkflowV2MainnetDeployment,
 ): Promise<IndexerHealthSnapshot> {
-  const scopes: Array<{ deployment: string; chain: number }> = [];
+  const scopes: IndexerChainScope[] = [];
   if (v2) {
     const dep = workflowDeploymentKey(LASNA_CHAIN_ID, v2.lasna.factory);
     scopes.push(
@@ -164,8 +173,8 @@ export async function buildIndexerHealth(
     .select('deployment,chain,block_number,updated_at,block_time')
     .in('deployment', deployments)
     .abortSignal(AbortSignal.timeout(5_000));
-  if (error) throw error;
-  const rows = (data ?? []) as Array<{
+  // Retain configured scopes so health can still report unavailable cursors on a database error.
+  const rows = (error ? [] : (data ?? [])) as Array<{
     deployment: string;
     chain: number;
     block_number: number;
@@ -180,7 +189,7 @@ export async function buildIndexerHealth(
     if (!row) continue;
     const stamp = row.updated_at ?? row.block_time ?? new Date(0).toISOString();
     const ageMs = Math.max(0, now - Date.parse(stamp));
-    const ageSeconds = Number.isFinite(ageMs) ? Math.floor(ageMs / 1000) : 0;
+    const ageSeconds = Number.isFinite(ageMs) ? Math.floor(ageMs / 1000) : Math.floor(now / 1000);
     if (ageSeconds > maxLag) maxLag = ageSeconds;
     cursors.push({
       chain_id: row.chain,
@@ -192,6 +201,7 @@ export async function buildIndexerHealth(
     lag_seconds: maxLag,
     cursors,
     expected_chains: scopes.length,
+    scopes,
   };
 }
 

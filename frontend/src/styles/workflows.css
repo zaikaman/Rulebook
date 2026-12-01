@@ -1195,6 +1195,7 @@
   --sim-outcome-color: var(--rb-status-active);
 }
 
+.workflow-sim-verdict[data-outcome='no_dispatch'],
 .workflow-sim-verdict[data-outcome='skipped'],
 .workflow-sim-verdict[data-outcome='in_grace_period'] {
   --sim-outcome-color: var(--rb-status-paused);

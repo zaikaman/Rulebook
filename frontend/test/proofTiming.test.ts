@@ -58,7 +58,7 @@ describe('proofTiming', () => {
     expect(summary.hops[1]!.share).toBeCloseTo(2 / 3, 5);
   });
 
-  it('handles sub-second hops, minor cross-chain clock skew, and severe negative skew', () => {
+  it('handles sub-second hops, same-chain endpoints through clock skew, and negative endpoints', () => {
     const subSecond = computeProofLatency({
       originTimestamp: 1_764_270_000,
       decisionTimestamp: 1_764_270_000,
@@ -77,11 +77,16 @@ describe('proofTiming', () => {
       settlementTimestamp: 1_764_270_004,
       hasOriginTx: true,
       hasSettlementTx: true,
+      sameChainEndpoints: true,
       decisionShortName: 'Lasna',
     });
     expect(minorSkew.clockSkewDetected).toBe(true);
-    expect(minorSkew.hops).toEqual([]);
-    expect(minorSkew.formattedTotal).toBeNull();
+    expect(minorSkew.hops.map(({ formatted }) => formatted)).toEqual([
+      'Unavailable',
+      'Unavailable',
+    ]);
+    expect(minorSkew.formattedTotal).toBe('2s');
+    expect(minorSkew.isComplete).toBe(true);
 
     const severeSkew = computeProofLatency({
       originTimestamp: 1_764_270_020,
@@ -92,9 +97,46 @@ describe('proofTiming', () => {
       decisionShortName: 'Lasna',
     });
     expect(severeSkew.clockSkewDetected).toBe(true);
-    expect(severeSkew.hops).toEqual([]);
+    expect(severeSkew.hops.map(({ formatted }) => formatted)).toEqual([
+      'Unavailable',
+      'Unavailable',
+    ]);
     expect(severeSkew.formattedTotal).toBeNull();
     expect(severeSkew.isComplete).toBe(false);
+  });
+
+  it('retains same-chain endpoint timing when the dispatch timestamp is missing', () => {
+    const input = {
+      originTimestamp: 100,
+      decisionTimestamp: null,
+      settlementTimestamp: 102,
+      hasOriginTx: true,
+      hasSettlementTx: true,
+      sameChainEndpoints: true,
+      decisionShortName: 'Reactive Mainnet',
+    };
+    const summary = computeProofLatency(input);
+    expect(summary.totalSeconds).toBe(2);
+    expect(summary.hops.map(({ formatted }) => formatted)).toEqual(['Unavailable', 'Unavailable']);
+    expect(computeProofLatency({ ...input, settlementTimestamp: null }).totalSeconds).toBeNull();
+    expect(
+      computeProofLatency({ ...input, decisionTimestamp: 99, sameChainEndpoints: false })
+        .totalSeconds,
+    ).toBeNull();
+  });
+
+  it('retains the same-chain schedule hop when the settlement chain clock runs behind', () => {
+    const summary = computeProofLatency({
+      originTimestamp: 100,
+      decisionTimestamp: 101,
+      settlementTimestamp: 99,
+      hasOriginTx: true,
+      hasSettlementTx: true,
+      sameChainOriginAndDecision: true,
+      decisionShortName: 'Lasna',
+    });
+    expect(summary.hops.map(({ formatted }) => formatted)).toEqual(['+1s', 'Unavailable']);
+    expect(summary.totalSeconds).toBeNull();
   });
 
   it('handles internal schedule runs without an origin transaction and pending settlements', () => {

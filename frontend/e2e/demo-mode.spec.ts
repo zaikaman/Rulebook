@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import { expect, test, type Page } from '@playwright/test';
 import {
+  demoAccountConfigSchema,
   LASNA_CHAIN_ID,
   UNICHAIN_SEPOLIA_CHAIN_ID,
   emptyDraft,
@@ -15,6 +16,7 @@ import {
 
 import { DEMO_ADDRESS, FIXTURE_API_URL, FIXTURE_FRONTEND_URL, USER_ADDRESS } from './fixtureConfig';
 import { installWallet } from './wallet';
+import { featuredRecoveryRun } from '../src/lib/featuredIncomeSweep';
 
 const demoDraft: V2Draft = {
   ...emptyDraft(),
@@ -297,4 +299,89 @@ test('judges can inspect the live demo account across workspace, proof, Rulewrig
   await expect(page.getByRole('region', { name: 'Demo account mode' })).toHaveCount(0);
 
   expect(pageErrors).toEqual([]);
+});
+
+for (const width of [1440, 390]) {
+  test(`opens the exact demo run from a wallet-free proof at ${width}px`, async ({
+    page,
+    browser,
+  }) => {
+    const response = await page.request.get(`${FIXTURE_API_URL}/v3/demo?network=testnet`);
+    const { featuredRuns } = demoAccountConfigSchema.parse(await response.json());
+    const run = featuredRuns[0]!;
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${FIXTURE_FRONTEND_URL}/runs/${run.id}?network=testnet`);
+    await expect(page.getByRole('region', { name: 'Demo account mode' })).toHaveCount(0);
+
+    const action = page.getByRole('link', { name: 'Open in demo Activity' });
+    await expect(action).toBeVisible();
+    const href = await action.getAttribute('href');
+    const url = new URL(href!, FIXTURE_FRONTEND_URL);
+    expect(url.searchParams.get('network')).toBe('testnet');
+    expect(url.searchParams.get('demo')).toBe('1');
+    expect(url.searchParams.get('run')).toBe(run.id);
+    expect(url.searchParams.get('chain')).toBe(String(run.chain));
+
+    const fresh = await browser.newContext({ viewport: { width, height: 900 } });
+    try {
+      const direct = await fresh.newPage();
+      await direct.goto(url.href);
+      for (const target of [direct, page]) {
+        if (target === page) await action.click();
+        await expect(target.getByRole('heading', { name: 'Run details' })).toBeVisible();
+        const banner = target.getByRole('region', { name: 'Demo account mode' });
+        await expect(banner.getByText('Demo account · Read-only')).toBeVisible();
+        await expect(target.getByRole('link', { name: 'Public proof' })).toHaveAttribute(
+          'href',
+          new RegExp(`/runs/${run.id}`),
+        );
+        await expect(
+          banner.getByRole('link', { name: 'View the queued run that settled' }),
+        ).toHaveAttribute('href', `/runs/${featuredRecoveryRun}?network=testnet`);
+      }
+    } finally {
+      await fresh.close();
+    }
+  });
+}
+
+test('keeps the demo proof public and only shows the connected-wallet action for its owner', async ({
+  browser,
+  page,
+}) => {
+  const response = await page.request.get(`${FIXTURE_API_URL}/v3/demo?network=testnet`);
+  const { featuredRuns } = demoAccountConfigSchema.parse(await response.json());
+  const run = featuredRuns[0]!;
+  const proofUrl = `${FIXTURE_FRONTEND_URL}/runs/${run.id}?network=testnet`;
+  for (const address of [USER_ADDRESS, DEMO_ADDRESS]) {
+    const context = await browser.newContext();
+    try {
+      const proof = await context.newPage();
+      await installWallet(proof, address);
+      await proof.goto(proofUrl);
+      const activity = proof.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname === '/v3/activity' &&
+          url.searchParams.get('id') === run.id &&
+          url.searchParams.get('owner')?.toLowerCase() === address.toLowerCase()
+        );
+      });
+      await proof.getByRole('button', { name: 'Connect wallet', exact: true }).first().click();
+      const listing = await activity;
+      expect(listing.ok()).toBe(true);
+      await expect(proof.getByRole('heading', { name: 'Proof trail' })).toBeVisible();
+      await expect(proof.getByRole('link', { name: 'Open in demo Activity' })).toHaveCount(0);
+      const runAction = proof.getByRole('link', { name: 'Open run in Activity' });
+      if (address === DEMO_ADDRESS) {
+        await expect(runAction).toBeVisible();
+      } else {
+        const ownerActivity = await proof.request.get(listing.url());
+        expect((await ownerActivity.json()).runs).toEqual([]);
+        await expect(runAction).toHaveCount(0);
+      }
+    } finally {
+      await context.close();
+    }
+  }
 });

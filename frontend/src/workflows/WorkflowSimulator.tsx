@@ -80,6 +80,7 @@ function outcomeIcon(outcome: SimulationOutcome) {
       return CheckmarkCircle02Icon;
     case 'in_grace_period':
       return Clock01Icon;
+    case 'no_dispatch':
     case 'skipped':
       return Alert02Icon;
     case 'blocked_cap':

@@ -29,7 +29,7 @@ Run `npm run verify:evidence` after `npm ci` to recheck the seven published Main
 Start with the confirmed **1.20 USDC → 0.20 USDC** income sweep on Unichain Mainnet. From the proof, follow **Try the income sweep** to open the Testnet recipe or **See the second branch on Testnet** to compare the smaller payout. You can inspect receipts and try the simulator without a wallet. [Inspect live demo](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet) · [Video walkthrough](docs/demo/README.md)
 
 1. Choose **New workflow → Income sweep** on **Unichain Sepolia**. Set the minimum payment to **1 USDC** and the payout to **0.20 USDC**. Set the smaller payment threshold to **0.25 USDC** and its payout to **0.05 USDC**. Enter a recipient address you control and choose **Open in builder**. [Testnet builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet)
-2. Open **Test** in the builder inspector. Try **1.20 USDC** to see the **0.20 USDC** payout, **0.60 USDC** to see the **0.05 USDC** payout, and **0.10 USDC** to see the skip. Watch the canvas highlight the path for each payment. [Simulator](#test-this-workflow)
+2. Open **Test** in the builder inspector. Try **1.20 USDC** to see the **0.20 USDC** payout, **0.60 USDC** to see the **0.05 USDC** payout, and **0.10 USDC** to see no dispatch. Watch the canvas highlight the path for each payment. [Simulator](#test-this-workflow)
 3. Set a **1 USDC** weekly budget in **Workflow settings**. Open **Review workflow** and check the recipient, settlement network, **0.20 USDC** per-run cap, and weekly budget. [Approval review screenshot](docs/demo/stills/approval-review.webp)
 
 To run the sweep yourself, connect a wallet and follow the testnet funding and authorization guide. [Run your first income sweep](docs/workflows.md#run-your-first-income-sweep)
@@ -38,7 +38,9 @@ To run the sweep yourself, connect a wallet and follow the testnet funding and a
 
 ## Leave the rule running
 
-- **Stay within a weekly budget.** The Vault checks the remaining budget when the callback settles. If two payments arrive close together and the first uses up the budget, the Agent can retry the skipped payment when budget becomes available. The original payment can settle only once. [Budget race test](#recovery-case-weekly-budget-race)
+A live Base Sepolia event was queued on Lasna, dispatched later, and settled on Unichain Sepolia. [Follow the four recovery receipts](docs/submission-evidence.md#queued-testnet-event-that-later-settled)
+
+- **Stay within a weekly budget.** The Vault checks the remaining budget when the callback settles. If two payments arrive close together and the first uses up the budget, the Agent can retry the skipped payment when budget becomes available. The original payment can settle only once. [Automated budget race test](#recovery-case-weekly-budget-race)
 - **See when it needs attention.** Workflow health shows when watching or callback credit runs low and links to the relevant top-up. Telegram can send private low-credit notices. [Workflow health](#workflow-health-budgets-and-lifecycle) · [Telegram guide](docs/runbooks/telegram-notifications.md)
 - **Stop on your terms.** Pause revokes Vault authorization before turning off watching. This blocks payouts from callbacks still in flight when the revocation takes effect. You can withdraw unused Vault funds. [Authorization and custody](#authorization-and-custody)
 
@@ -64,7 +66,7 @@ Choose **Draft with Rulewright** and describe what you want to automate. For exa
 
 Open **Test** in the builder inspector to preview one trigger or scheduled run. Choose a preset or enter a scenario. The preview shows the path the workflow takes, the resulting actions or reason for a skip, and spending against applicable limits.
 
-With the income sweep above, try **1.20**, **0.60**, and **0.10 USDC** to see the larger payout, smaller payout, and skip. The preview runs locally and sends no transaction. [Simulator source](frontend/src/workflows/WorkflowSimulator.tsx) · [Live execution receipts](#mainnet-proof)
+With the income sweep above, try **1.20**, **0.60**, and **0.10 USDC** to see the larger payout, smaller payout, and no-dispatch preview. The preview runs locally and sends no transaction. [Simulator source](frontend/src/workflows/WorkflowSimulator.tsx) · [Live execution receipts](#mainnet-proof)
 
 ### Bookkeeper
 
@@ -110,10 +112,11 @@ When demo mode is configured, choose **Inspect demo account** on the testnet wor
 | Both sweep branches and scheduled buys         | Live · Unichain and Base Mainnet with Reactive Mainnet | Six release runs cover both payout branches and a scheduled USDC-to-WETH buy on each settlement network. [Release receipts](docs/submission-evidence.md#mainnet-release-receipt-trails)                               |
 | Smaller sweep branch                           | Live · Unichain Sepolia and Lasna                      | A 0.60 test USDC payment followed the smaller branch and paid 0.05 test USDC. [Public proof](https://rulebook-chi.vercel.app/runs/0xfa496fb75cc35521f8bdc9baf81a48ec3553d8a2c60202d889fea014d603f0de?network=testnet) |
 | Scheduled buy                                  | Live · Lasna to Base Sepolia                           | A cron tick triggered a swap that spent 0.20 test USDC and received WETH. [Public proof](https://rulebook-chi.vercel.app/runs/0xc2bd27dd53053da6eb65c0379216aa06dc5c9e5332db294a73fc715a10c11477?network=testnet)     |
+| Queued event that later settled                | Live · Base Sepolia, Lasna, and Unichain Sepolia       | A 0.01 test USDC transfer queued on Lasna, dispatched seven blocks later, and settled on Unichain Sepolia. [Recovery receipts](docs/submission-evidence.md#queued-testnet-event-that-later-settled)                   |
 | Budget rejection, retry, and replay protection | Automated · Foundry integration test                   | A skipped payment can settle after the limit rises. Replaying its callbacks produces no extra payout. [Recovery case](#recovery-case-weekly-budget-race)                                                              |
-| Branches and a below-threshold skip            | Local preview · Builder simulator                      | The selected canvas path and expected action change with the sample input. [Simulator](#test-this-workflow) · [Browser coverage](frontend/e2e/workflow-simulator-v2.spec.ts)                                          |
+| Branches and an amount-filtered transfer       | Local preview · Builder simulator                      | The selected canvas path and expected action change with the sample input. [Simulator](#test-this-workflow) · [Browser coverage](frontend/e2e/workflow-simulator-v2.spec.ts)                                          |
 
-The evidence archive contains **13 recorded receipt trails** across mainnet and testnet. [Full receipt index](docs/submission-evidence.md)
+The evidence archive contains **14 recorded receipt trails** across mainnet and testnet (7 mainnet runs, 6 testnet smoke runs, and 1 queued-and-settled testnet recovery). [Full receipt index](docs/submission-evidence.md)
 
 ## How Reactive Omni fits
 

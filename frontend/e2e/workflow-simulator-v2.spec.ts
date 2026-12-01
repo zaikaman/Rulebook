@@ -2,84 +2,93 @@ import { expect, test } from '@playwright/test';
 
 import { FIXTURE_FRONTEND_URL } from './fixtureConfig';
 
-test('simulates a multi-branch income sweep and highlights the exact canvas path', async ({
-  page,
-}, testInfo) => {
-  await page.setViewportSize({ width: 1440, height: 940 });
-  await page.goto(`${FIXTURE_FRONTEND_URL}/workflows/new`);
+for (const width of [1440, 390]) {
+  test(`simulates all three income sweep outcomes and highlights the exact path at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 940 });
+    await page.goto(`${FIXTURE_FRONTEND_URL}/workflows/new`);
 
-  const recipes = page.getByRole('region', { name: 'Workflow recipes' });
-  await recipes.getByRole('button', { name: 'Income sweep', exact: false }).click();
-  await page.getByLabel('Minimum payment (USDC)').fill('1');
-  await page.getByLabel('USDC to send').fill('0.2');
-  await page.getByLabel('Smaller payment threshold (USDC, optional)').fill('0.25');
-  await page.getByLabel('Smaller sweep amount (USDC, optional)').fill('0.05');
-  await page.getByLabel('Recipient address').fill('0x0000000000000000000000000000000000000002');
-  await page.getByRole('button', { name: 'Open in builder' }).click();
+    const recipes = page.getByRole('region', { name: 'Workflow recipes' });
+    await recipes.getByRole('button', { name: 'Income sweep', exact: false }).click();
+    await page.getByLabel('Minimum payment (USDC)').fill('1');
+    await page.getByLabel('USDC to send').fill('0.2');
+    await page.getByLabel('Smaller payment threshold (USDC, optional)').fill('0.25');
+    await page.getByLabel('Smaller sweep amount (USDC, optional)').fill('0.05');
+    await page.getByLabel('Recipient address').fill('0x0000000000000000000000000000000000000002');
+    await page.getByRole('button', { name: 'Open in builder' }).click();
 
-  const canvas = page.getByLabel('Workflow diagram');
-  const inspector = page.getByRole('complementary', { name: 'Workflow inspector' });
+    const canvas = page.getByLabel('Workflow diagram');
+    const inspector = page.getByRole('complementary', { name: 'Workflow inspector' });
 
-  await inspector.getByRole('button', { name: 'Test', exact: true }).click();
-  await expect(inspector.getByRole('heading', { name: 'Test this workflow' })).toBeVisible();
+    await inspector.getByRole('button', { name: 'Test', exact: true }).click();
+    await expect(inspector.getByRole('heading', { name: 'Test this workflow' })).toBeVisible();
 
-  const paymentInput = inspector.getByLabel('Incoming payment (USDC)');
-  const verdict = inspector.getByRole('status');
-  const reset = inspector.getByRole('button', { name: 'Reset scenario' });
-  await expect(reset).toBeDisabled();
-  await inspector
-    .getByRole('group', { name: 'Example scenarios' })
-    .getByRole('button', { name: /Small/ })
-    .click();
-  await expect(verdict).toContainText('Skipped');
-  await reset.click();
-  await expect(verdict).toContainText('Would execute');
-  await expect(reset).toBeDisabled();
+    const paymentInput = inspector.getByLabel('Incoming payment (USDC)');
+    const verdict = inspector.getByRole('status');
+    const reset = inspector.getByRole('button', { name: 'Reset scenario' });
+    await expect(reset).toBeDisabled();
+    await inspector
+      .getByRole('group', { name: 'Example scenarios' })
+      .getByRole('button', { name: /Small/ })
+      .click();
+    await expect(verdict).toContainText(
+      'No callback requested. The payment stays in the Vault, and no run appears in Activity.',
+    );
+    await reset.click();
+    await expect(verdict).toContainText('Would execute');
+    await expect(reset).toBeDisabled();
 
-  await paymentInput.fill('0.60');
+    await paymentInput.fill('1.20');
+    await expect(verdict).toContainText('Would execute');
+    await expect(inspector.getByLabel('Simulated actions')).toContainText('0.2 USDC');
+    await paymentInput.fill('0.60');
 
-  await expect(canvas).toHaveAttribute('data-has-match', 'true');
-  await expect(canvas.locator('.workflow-node-card[data-matched="true"]')).toHaveCount(4);
-  await expect(
-    canvas.locator('.workflow-node-card[data-matched="true"]', { hasText: '0.05 USDC' }),
-  ).toBeVisible();
-  await expect(
-    canvas.locator('.workflow-node-card[data-matched="true"]', { hasText: '0.2 USDC' }),
-  ).toHaveCount(0);
-  await expect(
-    canvas.locator('.workflow-node-card[data-matched="true"]', { hasText: 'Do nothing' }),
-  ).toHaveCount(0);
+    await expect(canvas).toHaveAttribute('data-has-match', 'true');
+    await expect(canvas.locator('.workflow-node-card[data-matched="true"]')).toHaveCount(4);
+    await expect(
+      canvas.locator('.workflow-node-card[data-matched="true"]', { hasText: '0.05 USDC' }),
+    ).toBeVisible();
+    await expect(
+      canvas.locator('.workflow-node-card[data-matched="true"]', { hasText: '0.2 USDC' }),
+    ).toHaveCount(0);
+    await expect(
+      canvas.locator('.workflow-node-card[data-matched="true"]', { hasText: 'Do nothing' }),
+    ).toHaveCount(0);
 
-  await expect(verdict).toContainText('Would execute');
-  await expect(inspector.getByLabel('Simulated actions')).toContainText('0.05 USDC');
-  await inspector.getByText('Decision path', { exact: true }).click();
-  await expect(
-    inspector.getByRole('button', { name: /Amount is at least.*Otherwise/ }),
-  ).toBeVisible();
-  await inspector.getByText('Decision path', { exact: true }).click();
+    await expect(verdict).toContainText('Would execute');
+    await expect(inspector.getByLabel('Simulated actions')).toContainText('0.05 USDC');
+    await inspector.getByText('Decision path', { exact: true }).click();
+    await expect(
+      inspector.getByRole('button', { name: /Amount is at least.*Otherwise/ }),
+    ).toBeVisible();
+    await inspector.getByText('Decision path', { exact: true }).click();
 
-  await page.screenshot({
-    path: testInfo.outputPath('simulator-income-sweep-desktop.png'),
-    animations: 'disabled',
+    await page.screenshot({
+      path: testInfo.outputPath(`simulator-income-sweep-${width}.png`),
+      animations: 'disabled',
+    });
+
+    await paymentInput.fill('0.10');
+    await expect(
+      canvas.locator('.workflow-node-card[data-matched="true"]', { hasText: 'Do nothing' }),
+    ).toBeVisible();
+    await expect(verdict).toContainText(
+      'No callback requested. The payment stays in the Vault, and no run appears in Activity.',
+    );
+
+    // Verify weekly budget check skips when weekly limit is tighter than the matched path spend.
+    await page.getByRole('button', { name: 'Workflow settings' }).click();
+    await inspector.getByLabel('Weekly USDC budget (optional)').fill('0.04');
+    await inspector.getByRole('button', { name: 'Test', exact: true }).click();
+    await inspector.getByLabel('Incoming payment (USDC)').fill('0.60');
+    await expect(verdict).toContainText('weekly USDC budget exceeded');
+    const priorSpending = inspector.getByLabel('Already spent this week (USDC)');
+    await expect(priorSpending).toBeHidden();
+    await inspector.getByText('Weekly spending', { exact: true }).click();
+    await expect(priorSpending).toBeVisible();
   });
-
-  await paymentInput.fill('0.10');
-  await expect(
-    canvas.locator('.workflow-node-card[data-matched="true"]', { hasText: 'Do nothing' }),
-  ).toBeVisible();
-  await expect(verdict).toContainText('Skipped');
-
-  // Verify weekly budget check skips when weekly limit is tighter than the matched path spend.
-  await page.getByRole('button', { name: 'Workflow settings' }).click();
-  await inspector.getByLabel('Weekly USDC budget (optional)').fill('0.04');
-  await inspector.getByRole('button', { name: 'Test', exact: true }).click();
-  await inspector.getByLabel('Incoming payment (USDC)').fill('0.60');
-  await expect(verdict).toContainText('weekly USDC budget exceeded');
-  const priorSpending = inspector.getByLabel('Already spent this week (USDC)');
-  await expect(priorSpending).toBeHidden();
-  await inspector.getByText('Weekly spending', { exact: true }).click();
-  await expect(priorSpending).toBeVisible();
-});
+}
 
 test('simulates a trailing stop and rejects an invalid per-run cap', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 940 });

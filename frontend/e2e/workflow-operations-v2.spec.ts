@@ -214,10 +214,8 @@ test('finds a public workflow proof from workspace costs without connecting a wa
   await expect(page.getByRole('region', { name: 'Run outcome' })).toContainText('confirmed');
   await expect(page.getByRole('region', { name: 'Run outcome' })).toContainText('Path 3');
   await expect(page.getByRole('button', { name: 'Copy proof link' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open run in Activity' })).toHaveAttribute(
-    'href',
-    `/activity?run=${run.id}`,
-  );
+  await expect(page.getByRole('link', { name: 'Open run in Activity' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Open in demo Activity' })).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Run transactions' })).toContainText('Log index 17');
   await expect(page.getByRole('link', { name: run.lasnaTransaction })).toHaveAttribute(
     'href',

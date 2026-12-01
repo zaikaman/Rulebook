@@ -1,15 +1,19 @@
+import type { IndexerBacklog } from '@rulebook/shared';
 import type { FastifyInstance } from 'fastify';
 
 import type { IndexerHealthSnapshot, ServerDeps } from '../../deps.js';
 
 const HEALTH_CACHE_TTL_MS = 5_000;
 const STALE_INDEXER_SECONDS = 300;
+// Allow ordinary polling jitter while flagging a cursor still processing older blocks.
+const MATERIAL_BACKLOG_BLOCKS = 120;
 
 interface HealthPayload {
   status: 'ok' | 'degraded' | 'down';
   indexer: {
     enabled: boolean;
     lag_seconds: number;
+    backlog: IndexerBacklog[];
     cursors: Array<{ chain_id: number; last_block: number; updated_at: string }>;
   };
   database: {
@@ -30,13 +34,37 @@ export function registerHealthRoutes(app: FastifyInstance, deps: ServerDeps): vo
       deps.databaseReachable(),
       deps.rpcHealth(),
       deps.indexerHealth
-        ? deps.indexerHealth().catch(() => ({
+        ? deps.indexerHealth().catch((): IndexerHealthSnapshot => ({
             lag_seconds: STALE_INDEXER_SECONDS + 1,
             cursors: [],
             expected_chains: 1,
           }))
         : Promise.resolve(fallbackIndexer),
     ]);
+    const backlog = (indexer.scopes ?? []).map<IndexerBacklog>(({ deployment, chain }) => {
+      const cursor = indexer.cursors.find(({ chain_id }) => chain_id === chain);
+      const rpc = chains.find(({ chain_id }) => chain_id === chain);
+      const confirmedHead = rpc?.rpc_ok ? (rpc.confirmedHead ?? null) : null;
+      const behind =
+        cursor && confirmedHead !== null ? Math.max(0, confirmedHead - cursor.last_block) : null;
+      const status = !cursor
+        ? 'missing_cursor'
+        : behind === null
+          ? 'rpc_unavailable'
+          : behind > MATERIAL_BACKLOG_BLOCKS
+            ? 'lagging'
+            : behind === 0
+              ? 'caught_up'
+              : 'within_tolerance';
+      return {
+        deployment,
+        chain_id: chain,
+        cursor_block: cursor?.last_block ?? null,
+        confirmed_head: confirmedHead,
+        behind_blocks: behind,
+        status,
+      };
+    });
     const rpcDegraded = chains.some((chain) => !chain.rpc_ok);
     const missingCursors =
       deps.config.INDEXER_ENABLED &&
@@ -44,7 +72,12 @@ export function registerHealthRoutes(app: FastifyInstance, deps: ServerDeps): vo
       indexer.cursors.length < (indexer.expected_chains ?? 0);
     const indexerStale =
       deps.config.INDEXER_ENABLED &&
-      (indexer.lag_seconds > STALE_INDEXER_SECONDS || missingCursors);
+      (indexer.lag_seconds > STALE_INDEXER_SECONDS ||
+        missingCursors ||
+        backlog.some(
+          ({ status }) =>
+            status === 'lagging' || status === 'missing_cursor' || status === 'rpc_unavailable',
+        ));
     return {
       status: !databaseReachable
         ? 'down'
@@ -54,6 +87,7 @@ export function registerHealthRoutes(app: FastifyInstance, deps: ServerDeps): vo
       indexer: {
         enabled: deps.config.INDEXER_ENABLED,
         lag_seconds: indexer.lag_seconds,
+        backlog,
         cursors: indexer.cursors.map((cursor) => ({
           chain_id: cursor.chain_id,
           last_block: cursor.last_block,
@@ -64,7 +98,7 @@ export function registerHealthRoutes(app: FastifyInstance, deps: ServerDeps): vo
         reachable: databaseReachable,
         paused_hint: databaseReachable ? null : 'Supabase is unreachable, paused, or restoring.',
       },
-      chains,
+      chains: chains.map(({ chain_id, rpc_ok }) => ({ chain_id, rpc_ok })),
     };
   }
 

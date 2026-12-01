@@ -1,4 +1,9 @@
+import { Link } from 'react-router';
+
 import { useDemoMode } from '@/lib/demoMode';
+import { featuredRecoveryRun } from '@/lib/featuredIncomeSweep';
+import { withNetworkQuery } from '@/lib/networkMode';
+import { appRoutes } from '@/lib/routes';
 import { Badge, Button, Panel } from '@/ui';
 import { CopyButton } from './chrome/CopyButton.js';
 import { WalletControl } from './chrome/WalletControl.js';
@@ -26,6 +31,12 @@ export function DemoModeBanner() {
         <p>View live testnet workflows, health, run history, and Vault balances.</p>
       </div>
       <div className="app-demo-banner__actions">
+        <Link
+          className="app-link"
+          to={withNetworkQuery(`${appRoutes.runs}/${featuredRecoveryRun}`, 'testnet', true)}
+        >
+          View the queued run that settled
+        </Link>
         <WalletControl />
         <Button variant="quiet" onClick={exitDemoMode}>
           Exit demo

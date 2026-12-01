@@ -27,6 +27,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { z } from 'zod';
 import { formatEther, formatUnits, zeroHash, type Hex } from 'viem';
 
 import { ErrorState } from '@/components/ErrorState';
@@ -60,6 +61,8 @@ import {
 } from './proofTiming';
 import { recentVerifiedRunsQuery } from './recentRuns';
 import { readProofPayout } from './proofPayout';
+
+const activityRunIds = z.object({ runs: z.array(workflowV2RunProofSchema.pick({ id: true })) });
 
 const proofGuide = [
   {
@@ -114,6 +117,8 @@ export function WorkflowProofLookup() {
       decisionTimestamp: dispatch?.data?.timestamp ?? null,
       settlementTimestamp: settlement?.data?.timestamp ?? null,
       hasOriginTx,
+      sameChainEndpoints: run.originChain === run.chain,
+      sameChainOriginAndDecision: run.originChain === automationChain,
       hasSettlementTx: Boolean(
         run.destinationTransaction && run.destinationTransaction !== zeroHash,
       ),
@@ -131,7 +136,8 @@ export function WorkflowProofLookup() {
       settlementChain: run.chain,
       path: run.path,
       status: run.status,
-      latencyLabel: latency.clockSkewDetected ? 'Chain clocks disagree' : latency.formattedTotal,
+      latencyLabel:
+        latency.formattedTotal ?? (latency.clockSkewDetected ? 'Timing unavailable' : null),
       latencyLoading: latencyLoading && !latency.formattedTotal,
     };
   });
@@ -423,6 +429,31 @@ export function WorkflowProof() {
 
 function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
   const runMode = networkModeForChain(run.chain);
+  const { connectedOwner, demoOwner, demoAvailable } = useDemoMode();
+  const demo = !connectedOwner && runMode === 'testnet' && demoAvailable;
+  const activityOwner = connectedOwner ?? (demo ? demoOwner : undefined);
+  const activityAvailable = useQuery({
+    queryKey: ['workflow-v2', 'proof-activity', runMode, run.chain, run.id, activityOwner],
+    enabled: Boolean(activityOwner),
+    staleTime: 30_000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({
+        network: runMode,
+        owner: activityOwner!,
+        id: run.id,
+        chain: String(run.chain),
+      });
+      const response = await fetch(`${v2ApiBase}/v3/activity?${params}`, { signal });
+      if (!response.ok) throw new Error('Could not check Activity for this run.');
+      return activityRunIds.parse(await response.json()).runs.some(({ id }) => id === run.id);
+    },
+  });
+  const activityPath = withNetworkQuery(
+    `${appRoutes.activity}?run=${run.id}&chain=${run.chain}${demo ? '&demo=1' : ''}`,
+    runMode,
+    true,
+  );
   const proofUrl = new URL(
     withNetworkQuery(`${appRoutes.runs}/${run.id}`, runMode, true),
     window.location.origin,
@@ -469,6 +500,8 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
     settlementTimestamp: telemetryQueries[2]?.data?.timestamp ?? null,
     hasOriginTx,
     hasSettlementTx,
+    sameChainEndpoints: run.originChain === run.chain,
+    sameChainOriginAndDecision: run.originChain === automationChain,
     settlementPending,
     decisionShortName,
   });
@@ -479,7 +512,9 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
   });
   const totalLabel =
     latency.isComplete && latency.formattedTotal
-      ? `Total: ${latency.formattedTotal}`
+      ? run.originChain === run.chain
+        ? `${latency.totalSeconds} s between origin and settlement blocks`
+        : `Total: ${latency.formattedTotal}`
       : settlementPending
         ? 'Pending settlement'
         : null;
@@ -489,8 +524,9 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
       : totalLabel === 'Pending settlement'
         ? 'info'
         : 'neutral';
-  const latencyCaption =
-    !telemetryPending && !latency.hasAnyTiming && recorded > 0
+  const latencyCaption = latency.clockSkewDetected
+    ? 'Cross-chain timing unavailable because chain clocks disagree.'
+    : !telemetryPending && !latency.hasAnyTiming && recorded > 0
       ? 'Block timestamps unavailable from RPC.'
       : null;
 
@@ -592,7 +628,7 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
             <CopyButton label="proof link" value={proofUrl} />
             <span>Share proof link</span>
           </div>
-          {featured ? (
+          {featured && (
             <Toolbar>
               <Link
                 className="app-button app-button--primary"
@@ -611,12 +647,10 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
                 See the second branch on Testnet
               </Link>
             </Toolbar>
-          ) : (
-            <Link
-              className="app-link"
-              to={withNetworkQuery(`${appRoutes.activity}?run=${run.id}`, runMode)}
-            >
-              Open run in Activity
+          )}
+          {activityAvailable.data && (
+            <Link className="app-link" to={activityPath}>
+              {demo ? 'Open in demo Activity' : 'Open run in Activity'}
               <HugeiconsIcon icon={ArrowRight01Icon} size={14} aria-hidden="true" />
             </Link>
           )}
@@ -637,20 +671,14 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
           <span className="rb-chip rb-chip--plain">{recorded} / 3 recorded</span>
         </header>
 
-        {latency.clockSkewDetected ? (
-          <PanelBody>
-            <p className="app-copy">Chain clocks disagree</p>
-          </PanelBody>
-        ) : (
-          <LatencyBar
-            title="Cross-chain timing"
-            totalLabel={totalLabel}
-            totalTone={totalTone}
-            loading={telemetryPending && !latency.isComplete}
-            hops={latency.hops.map(({ formatted, ...hop }) => ({ ...hop, value: formatted }))}
-            caption={latencyCaption}
-          />
-        )}
+        <LatencyBar
+          title="Cross-chain timing"
+          totalLabel={totalLabel}
+          totalTone={totalTone}
+          loading={telemetryPending && !latency.isComplete}
+          hops={latency.hops.map(({ formatted, ...hop }) => ({ ...hop, value: formatted }))}
+          caption={latencyCaption}
+        />
 
         <ol className="rb-proof-stages" aria-label="Run transactions">
           {steps.map(({ label, chain, hash }, index) => {

@@ -79,7 +79,7 @@ async function stubRecentAndRunRoutes(
 
   const t0 = `0x${(1_764_270_000).toString(16)}`;
   const t1 = `0x${(options.clockSkew ? 1_764_269_999 : 1_764_270_001).toString(16)}`;
-  const t3 = `0x${(1_764_270_003).toString(16)}`;
+  const t3 = `0x${(options.clockSkew ? 1_764_270_002 : 1_764_270_003).toString(16)}`;
   const blockByHash = new Map<string, { number: string; timestamp: string }>([
     [sampleRun.originTransaction, { number: '0x10', timestamp: t0 }],
     [sampleRun.lasnaTransaction, { number: '0x20', timestamp: t1 }],
@@ -207,7 +207,7 @@ test('opens a featured 3s live proof in one click from the landing page without 
   await expect(page.getByRole('heading', { name: 'Workflow run proof' })).toBeVisible();
 
   const timing = page.getByRole('region', { name: 'Cross-chain timing' });
-  await expect(timing).toContainText('Total: 3s');
+  await expect(timing).toContainText('3 s between origin and settlement blocks');
   await expect(timing).toContainText('Origin -> Lasna');
   await expect(timing).toContainText('+1s');
   await expect(timing).toContainText('Lasna -> Settlement');
@@ -255,7 +255,9 @@ test('surfaces recent verified runs on /proof and stays responsive at 390px', as
 
   await firstRunLink.click();
   await expect(page).toHaveURL(`${FIXTURE_FRONTEND_URL}/runs/${sampleRun.id}?network=testnet`);
-  await expect(page.getByRole('region', { name: 'Cross-chain timing' })).toContainText('Total: 3s');
+  await expect(page.getByRole('region', { name: 'Cross-chain timing' })).toContainText(
+    '3 s between origin and settlement blocks',
+  );
   expect(await page.locator('main').evaluate((main) => main.scrollWidth)).toBeLessThanOrEqual(390);
 
   await page.screenshot({
@@ -289,7 +291,7 @@ test('degrades cleanly when recent runs are empty or block timestamps are unavai
   ).toHaveCount(2);
 });
 
-test('reads the matching Vault payout and suppresses durations when a chain clock runs behind', async ({
+test('retains endpoint timing, payout, and receipts when a chain clock runs behind', async ({
   page,
 }) => {
   await stubRecentAndRunRoutes(page, [sampleRun], { clockSkew: true });
@@ -306,6 +308,13 @@ test('reads the matching Vault payout and suppresses durations when a chain cloc
   );
   await expect(outcome.getByText('Actual payout', { exact: true })).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Reactive dispatch' })).toBeVisible();
-  await expect(page.getByText('Chain clocks disagree', { exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Cross-chain timing' })).toHaveCount(0);
+  const timing = page.getByRole('region', { name: 'Cross-chain timing' });
+  await expect(timing).toContainText('2 s between origin and settlement blocks');
+  await expect(timing).toContainText(
+    'Cross-chain timing unavailable because chain clocks disagree.',
+  );
+  await expect(timing.getByText('Unavailable', { exact: true })).toHaveCount(2);
+  await expect(page.getByRole('list', { name: 'Run transactions' }).getByRole('link')).toHaveCount(
+    3,
+  );
 });

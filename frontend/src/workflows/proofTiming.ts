@@ -107,6 +107,8 @@ export interface ComputeProofLatencyInput {
   readonly settlementTimestamp: number | null;
   readonly hasOriginTx: boolean;
   readonly hasSettlementTx: boolean;
+  readonly sameChainEndpoints?: boolean;
+  readonly sameChainOriginAndDecision?: boolean;
   readonly settlementPending?: boolean;
   readonly decisionShortName: string;
 }
@@ -127,6 +129,8 @@ export function computeProofLatency({
   settlementTimestamp,
   hasOriginTx,
   hasSettlementTx,
+  sameChainEndpoints = false,
+  sameChainOriginAndDecision = false,
   settlementPending = false,
   decisionShortName,
 }: ComputeProofLatencyInput): ProofLatencySummary {
@@ -167,25 +171,26 @@ export function computeProofLatency({
     : computeDelta(decisionTimestamp, settlementTimestamp);
   if (totalDelta.skewed) clockSkewDetected = true;
 
-  if (clockSkewDetected) {
-    return {
-      hops: [],
-      totalSeconds: null,
-      formattedTotal: null,
-      clockSkewDetected,
-      hasAnyTiming: false,
-      isComplete: false,
-    };
-  }
-
-  const totalSeconds = hasSettlementTx ? totalDelta.seconds : null;
+  const totalSeconds =
+    hasSettlementTx && (!clockSkewDetected || (hasOriginTx && sameChainEndpoints))
+      ? totalDelta.seconds
+      : null;
   const formattedTotal =
     totalSeconds !== null ? formatDurationSeconds(totalSeconds, { signed: false }) : null;
 
-  const weights = rawHops.map((hop) => (hop.seconds !== null ? Math.max(hop.seconds, 0.5) : 0.75));
+  const measuredHops = clockSkewDetected
+    ? rawHops.map((hop) =>
+        hop.id === 'origin-decision' && sameChainOriginAndDecision
+          ? hop
+          : { ...hop, seconds: null },
+      )
+    : rawHops;
+  const weights = measuredHops.map((hop) =>
+    hop.seconds !== null ? Math.max(hop.seconds, 0.5) : 0.75,
+  );
   const weightSum = weights.reduce((acc, value) => acc + value, 0);
 
-  const hops: ComputedLatencyHop[] = rawHops.map((hop, index) => {
+  const hops: ComputedLatencyHop[] = measuredHops.map((hop, index) => {
     const share = weightSum > 0 ? (weights[index] ?? 0) / weightSum : 1 / rawHops.length;
     const formatted =
       hop.seconds !== null
@@ -200,7 +205,7 @@ export function computeProofLatency({
     };
   });
 
-  const hasAnyTiming = hops.some((hop) => hop.seconds !== null);
+  const hasAnyTiming = totalSeconds !== null || hops.some((hop) => hop.seconds !== null);
   const isComplete = hasSettlementTx && totalSeconds !== null;
 
   return {
