@@ -15,11 +15,12 @@ package-lock.json
 playwright-report/
 test-results/
 
-# Authored prose and vendored tooling: not ours to reformat.
+# Authored prose
 AGENTS.md
 IDEA.md
-.agents/
-.impeccable/config.json
-.impeccable/config.local.json
-.impeccable/hook.cache.json
-.specify/
+
+# Local tooling
+/.agents/
+/.codex/
+/.impeccable/
+/.specify/

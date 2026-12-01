@@ -91,7 +91,7 @@ The proof page numbers paths from one. The stored path index in the smoke record
 | Active Workflow V2 factories             | [Mainnet addresses](../README.md#deployed-contracts) and [testnet records](../deployments/workflows-v2.json). |
 | Origin → Reactive → callback             | [Seven mainnet trails](#mainnet-income-sweep) and [six testnet trails](#complete-transaction-trails).         |
 | Hosted app                               | [rulebook-chi.vercel.app](https://rulebook-chi.vercel.app).                                                   |
-| Demo video under three minutes           | [90-second video](demo/rulebook-buildathon.mp4) and [transcript](demo/README.md).                             |
+| Demo video under three minutes           | [90-second demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) and [transcript](demo/README.md).    |
 
 - [Hosted app](https://rulebook-chi.vercel.app)
 - [Public repository](https://github.com/zaikaman/Rulebook)

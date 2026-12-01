@@ -38,6 +38,13 @@ Thumbs.db
 
 # local tooling
 .tools/
+/.agents/
+/.codex/
+/.impeccable/
+/.specify/
+
+# demo video hosted on YouTube
+/docs/demo/rulebook-buildathon.mp4
 
 # vite dev cache
 .vite/

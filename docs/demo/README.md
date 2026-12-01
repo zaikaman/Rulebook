@@ -1,6 +1,6 @@
 # Income sweep demo
 
-[Watch or download the captioned video (1:30)](rulebook-buildathon.mp4). The first half shows an unsigned draft on the hosted app. The second half opens receipts from the November 28 Testnet runs.
+[Watch the captioned demo on YouTube (1:30)](https://www.youtube.com/watch?v=nt2Qpk1_H1Q). The first half shows an unsigned draft on the hosted app. The second half opens receipts from the November 28 Testnet runs.
 
 ## Transcript
 
