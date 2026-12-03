@@ -8,10 +8,10 @@ import { useQuery } from '@tanstack/react-query';
 import type { Address } from 'viem';
 import { Link } from 'react-router';
 
-import { useNetworkMode, withNetworkQuery } from '@/lib/networkMode';
-import { appRoutes } from '@/lib/routes';
+import { useNetworkMode } from '@/lib/networkMode';
 import { Badge, FactList, Panel, PanelBody, PanelHeader, PanelHeading } from '@/ui';
 import { workflowClient } from './chainV2';
+import { runProofPath } from './runProof';
 import {
   shortRun,
   useWorkflowHealth,
@@ -70,10 +70,17 @@ export function WorkflowHealthPanel({
       value: view.lastSuccess ? (
         <Link
           className="app-link"
-          to={withNetworkQuery(`${appRoutes.runs}/${view.lastSuccess.id}`, mode)}
+          to={runProofPath(view.lastSuccess.id, mode, {
+            agent: item.agent,
+            chain: item.chain,
+            dispatch: view.lastSuccess.lasnaTransaction,
+            settlement: view.lastSuccess.destinationTransaction ?? undefined,
+          })}
         >
           {shortRun(view.lastSuccess.id)}
         </Link>
+      ) : runsUnavailable ? (
+        'Run history unavailable'
       ) : (
         'No successful run yet'
       ),
@@ -87,7 +94,12 @@ export function WorkflowHealthPanel({
                 {workflowRunStatusLabels[view.lastRun.status]}{' '}
                 <Link
                   className="app-link"
-                  to={withNetworkQuery(`${appRoutes.runs}/${view.lastRun.id}`, mode)}
+                  to={runProofPath(view.lastRun.id, mode, {
+                    agent: item.agent,
+                    chain: item.chain,
+                    dispatch: view.lastRun.lasnaTransaction,
+                    settlement: view.lastRun.destinationTransaction ?? undefined,
+                  })}
                 >
                   {shortRun(view.lastRun.id)}
                 </Link>

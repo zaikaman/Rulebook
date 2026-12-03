@@ -1,4 +1,5 @@
 import {
+  addressSchema,
   automationChainFor,
   CHAIN_CONFIGS,
   isAutomationChain,
@@ -26,7 +27,7 @@ import {
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { formatEther, formatUnits, zeroHash, type Hex } from 'viem';
 
@@ -38,12 +39,14 @@ import { EmptyState } from '@/components/chrome/EmptyState';
 import { PageHeading } from '@/components/chrome/PageHeading';
 import { LoadingRegion, Skeleton } from '@/components/chrome/Skeleton';
 import { featuredIncomeSweepRun, smallerIncomeSweepRun } from '@/lib/featuredIncomeSweep';
+import { indexerJson, IndexerUnavailable } from '@/lib/indexer';
 import { useNetworkMode, withNetworkQuery } from '@/lib/networkMode';
 import { useDemoMode } from '@/lib/demoMode';
 import { appRoutes } from '@/lib/routes';
 import {
   Badge,
   Button,
+  Callout,
   FactList,
   Panel,
   PanelBody,
@@ -52,7 +55,6 @@ import {
   Toolbar,
 } from '@/ui';
 import { LatencyBar, RunProofPanel } from '@/ui';
-import { v2ApiBase } from './listingV2';
 import {
   computeProofLatency,
   formatBlockTimestamp,
@@ -61,6 +63,8 @@ import {
 } from './proofTiming';
 import { recentVerifiedRunsQuery } from './recentRuns';
 import { readProofPayout } from './proofPayout';
+import { ProofTransactionHasMultipleRuns } from './proofRpcFallback';
+import { readRunProof, runProofPath, type RunProof } from './runProof';
 
 const activityRunIds = z.object({ runs: z.array(workflowV2RunProofSchema.pick({ id: true })) });
 
@@ -130,7 +134,12 @@ export function WorkflowProofLookup() {
     );
     return {
       id: run.id,
-      to: withNetworkQuery(`${appRoutes.runs}/${run.id}`, runMode, true),
+      to: runProofPath(run.id, runMode, {
+        chain: run.chain,
+        vault: run.vault,
+        dispatch: run.lasnaTransaction,
+        settlement: run.destinationTransaction ?? undefined,
+      }),
       originChain: run.originChain,
       automationChain,
       settlementChain: run.chain,
@@ -169,7 +178,7 @@ export function WorkflowProofLookup() {
               <div>
                 <h2 className="rb-panel-title">Find a run</h2>
                 <p className="rb-panel-copy">
-                  Paste the run ID from Activity or a shared proof link.
+                  Paste a run ID or a Reactive or settlement transaction hash.
                 </p>
               </div>
             </div>
@@ -177,7 +186,7 @@ export function WorkflowProofLookup() {
 
           <div className="rb-panel-body">
             <label className="app-field" htmlFor={inputId}>
-              Run ID
+              Run ID or transaction hash
             </label>
             <div className="rb-proof-input-row">
               <div className="rb-search rb-proof-search">
@@ -209,8 +218,8 @@ export function WorkflowProofLookup() {
               role={invalid ? 'alert' : undefined}
             >
               {invalid
-                ? 'Enter a run ID starting with 0x followed by 64 hexadecimal characters.'
-                : 'The run ID is the full hash shown when a workflow run is indexed.'}
+                ? 'Enter 0x followed by 64 hexadecimal characters.'
+                : 'For an unindexed run, use its Reactive transaction hash or a shared proof link.'}
             </p>
           </div>
         </form>
@@ -319,7 +328,11 @@ export function WorkflowProofLookup() {
 
       {isDeploymentConfigured && (
         <RunProofPanel
-          title="Recent verified runs"
+          title={
+            runs.some((run) => run.fromFallback)
+              ? 'Published verified runs'
+              : 'Recent verified runs'
+          }
           description={
             isMainnet
               ? 'Open a published Mainnet run to inspect its origin, decision, settlement, and block-level timing.'
@@ -339,17 +352,24 @@ export function WorkflowProofLookup() {
 export function WorkflowProof() {
   const { mode, isMainnet, isDeploymentConfigured } = useNetworkMode();
   const { id: raw } = useParams();
+  const [params] = useSearchParams();
+  const { connectedOwner, demoOwner } = useDemoMode();
+  const chain = Number(params.get('chain'));
+  const context = {
+    owner: connectedOwner ?? (mode === 'testnet' ? demoOwner : undefined),
+    chain: isFundsChain(chain) && networkModeForChain(chain) === mode ? chain : undefined,
+    vault: addressSchema.safeParse(params.get('vault')).data,
+    agent: addressSchema.safeParse(params.get('agent')).data,
+    dispatch: workflowIdSchema.safeParse(params.get('dispatch')).data,
+    settlement: workflowIdSchema.safeParse(params.get('settlement')).data,
+  };
   const id = workflowIdSchema.safeParse(raw);
   const unavailableMainnet = isMainnet && !isDeploymentConfigured;
   const proof = useQuery({
-    queryKey: ['workflow-v2', 'run-proof', mode, id.data],
+    queryKey: ['workflow-v2', 'run-proof', mode, id.data, context],
     enabled: id.success,
-    queryFn: async ({ signal }) => {
-      const response = await fetch(`${v2ApiBase}/v3/runs/${id.data}?network=${mode}`, { signal });
-      if (response.status === 404) return null;
-      if (!response.ok) throw new Error('Could not load this workflow proof.');
-      return workflowV2RunProofSchema.parse(await response.json());
-    },
+    queryFn: ({ signal }) => readRunProof(id.data!, mode, context, signal),
+    retry: false,
     refetchInterval: ({ state: { data } }) => {
       if (unavailableMainnet) return false;
       if (data === null) return 30_000;
@@ -404,6 +424,22 @@ export function WorkflowProof() {
           <Skeleton className="rb-skeleton--proof-row" />
           <Skeleton className="rb-skeleton--proof-row" />
         </LoadingRegion>
+      ) : proof.error instanceof ProofTransactionHasMultipleRuns ? (
+        <Callout title="Choose a workflow run">
+          <p>This transaction contains several workflow runs.</p>
+          <ul className="grid gap-2">
+            {proof.error.choices.map((choice) => (
+              <li key={`${choice.context.chain ?? ''}:${choice.id}`}>
+                <Link
+                  className="app-link break-all font-mono"
+                  to={runProofPath(choice.id, mode, choice.context)}
+                >
+                  {choice.id}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Callout>
       ) : proof.isError ? (
         <ErrorState
           message="The workflow proof could not be loaded."
@@ -414,8 +450,8 @@ export function WorkflowProof() {
       ) : (
         <EmptyState
           icon={Search01Icon}
-          title="Run not indexed yet"
-          description="Check the run ID. If it just ran, the proof will appear after indexing."
+          title="Run proof not found"
+          description="Check the network and hash. For an unindexed run, try its Reactive transaction hash or a shared proof link."
           action={
             <button className="app-button" type="button" onClick={() => void proof.refetch()}>
               Check again
@@ -427,14 +463,14 @@ export function WorkflowProof() {
   );
 }
 
-function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
+function ProofDetails({ run }: { run: RunProof }) {
   const runMode = networkModeForChain(run.chain);
   const { connectedOwner, demoOwner, demoAvailable } = useDemoMode();
   const demo = !connectedOwner && runMode === 'testnet' && demoAvailable;
   const activityOwner = connectedOwner ?? (demo ? demoOwner : undefined);
   const activityAvailable = useQuery({
     queryKey: ['workflow-v2', 'proof-activity', runMode, run.chain, run.id, activityOwner],
-    enabled: Boolean(activityOwner),
+    enabled: Boolean(activityOwner) && !run.fromFallback,
     staleTime: 30_000,
     retry: false,
     queryFn: async ({ signal }) => {
@@ -444,9 +480,13 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
         id: run.id,
         chain: String(run.chain),
       });
-      const response = await fetch(`${v2ApiBase}/v3/activity?${params}`, { signal });
-      if (!response.ok) throw new Error('Could not check Activity for this run.');
-      return activityRunIds.parse(await response.json()).runs.some(({ id }) => id === run.id);
+      try {
+        const { response, body } = await indexerJson(`/v3/activity?${params}`, { signal });
+        return response.ok && activityRunIds.parse(body).runs.some(({ id }) => id === run.id);
+      } catch (error) {
+        if (error instanceof IndexerUnavailable) return false;
+        throw error;
+      }
     },
   });
   const activityPath = withNetworkQuery(
@@ -455,7 +495,13 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
     true,
   );
   const proofUrl = new URL(
-    withNetworkQuery(`${appRoutes.runs}/${run.id}`, runMode, true),
+    runProofPath(run.id, runMode, {
+      agent: run.agent,
+      vault: run.vault,
+      chain: run.chain,
+      dispatch: run.lasnaTransaction,
+      settlement: run.destinationTransaction ?? undefined,
+    }),
     window.location.origin,
   ).href;
   const provisionalExpiry =
@@ -542,8 +588,8 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
               <h2 className="rb-panel-title">Run outcome</h2>
               <p className="rb-panel-copy">
                 {run.reason
-                  ? 'The indexed result and its recorded reason.'
-                  : 'The indexed result of this run.'}
+                  ? 'Run status and the recorded reason.'
+                  : 'Status and path for this workflow run.'}
               </p>
             </div>
           </div>
@@ -648,7 +694,7 @@ function ProofDetails({ run }: { run: WorkflowV2RunProof }) {
               </Link>
             </Toolbar>
           )}
-          {activityAvailable.data && (
+          {!run.fromFallback && activityAvailable.data && !activityAvailable.isError && (
             <Link className="app-link" to={activityPath}>
               {demo ? 'Open in demo Activity' : 'Open run in Activity'}
               <HugeiconsIcon icon={ArrowRight01Icon} size={14} aria-hidden="true" />

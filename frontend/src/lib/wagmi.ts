@@ -9,7 +9,8 @@ import {
 } from '@rulebook/shared';
 import { createConfig, http } from 'wagmi';
 import { injected, walletConnect } from 'wagmi/connectors';
-import { createPublicClient, defineChain } from 'viem';
+import { createPublicClient, defineChain, type PublicClient } from 'viem';
+import { readEndpoints } from './endpoints';
 
 const lasna = getChain(LASNA_CHAIN_ID);
 const unichain = getChain(UNICHAIN_SEPOLIA_CHAIN_ID);
@@ -123,7 +124,7 @@ export const baseMainnetPublicClient = createPublicClient({
 });
 
 /** Resolves the read-only client for a supported chain id. */
-export function publicClientFor(chainId: number) {
+function defaultPublicClientFor(chainId: number) {
   if (chainId === LASNA_CHAIN_ID) return lasnaPublicClient;
   if (chainId === UNICHAIN_SEPOLIA_CHAIN_ID) return unichainPublicClient;
   if (chainId === BASE_SEPOLIA_CHAIN_ID) return basePublicClient;
@@ -131,6 +132,23 @@ export function publicClientFor(chainId: number) {
   if (chainId === UNICHAIN_MAINNET_CHAIN_ID) return unichainMainnetPublicClient;
   if (chainId === BASE_MAINNET_CHAIN_ID) return baseMainnetPublicClient;
   throw new Error(`No public RPC client configured for chain ${chainId}`);
+}
+
+const customClients = new Map<number, { url: string; client: PublicClient }>();
+
+/** Creates a fresh read client when the local endpoint settings change. */
+export function publicClientFor(chainId: number): PublicClient {
+  const defaults = defaultPublicClientFor(chainId);
+  const url = readEndpoints().rpc[String(chainId)];
+  if (!url) {
+    customClients.delete(chainId);
+    return defaults;
+  }
+  const cached = customClients.get(chainId);
+  if (cached?.url === url) return cached.client;
+  const client = createPublicClient({ chain: defaults.chain, transport: http(url) });
+  customClients.set(chainId, { url, client });
+  return client;
 }
 
 const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID;

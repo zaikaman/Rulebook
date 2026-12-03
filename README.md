@@ -4,7 +4,7 @@
 
 **Save from irregular income every time you get paid.**
 
-Build personal, wallet-authorized automations on a visual canvas without writing Solidity. Set the rule, recipient, and spending limits, then approve them with your wallet. Reactive Omni watches for payments and triggers your Vault to carry out the rule after you close the app.
+Build personal, wallet-authorized automations on a visual canvas without writing Solidity. Set the rule, recipient, and spending limits, then approve them with your wallet. Reactive Omni watches for payments and triggers your Vault. An active rule can keep running after you close the app or if Rulebook’s API goes offline.
 
 **Reactive Omni Buildathon · Set It and Forget It · November 5–December 5, 2026**
 
@@ -23,6 +23,12 @@ A separate payer sent **1.20 USDC** to a Rulebook Vault on Unichain Mainnet. Rea
 Match the origin transaction and log index to the Agent's `Dispatched` event, then match its run ID to the Vault's confirmed `Outcome`. The USDC `Transfer` in the callback receipt records the payout. Run ID `0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca`. [Deployed Agent](https://reactscan.net/address/0x68F69958dadd623D451aa7F0E3039a212Da3f275) · [Deployed Vault](https://uniscan.xyz/address/0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0) · [Full evidence record](docs/submission-evidence.md#mainnet-income-sweep)
 
 Run `npm run verify:evidence` after `npm ci` to recheck the seven published Mainnet runs and six recorded Testnet runs through public RPCs without a wallet or API key. [Receipt verifier](#verify-the-mainnet-and-testnet-receipts)
+
+## Core workflows run without Rulebook’s backend
+
+When the API is unreachable, the browser reads your Agent and Vault directly over public RPCs. You can open and edit workflows, pause them, update weekly budgets, top up credits, and withdraw Vault funds. You can also copy a published Marketplace workflow and open a public run proof from bundled records or chain receipts. [Reproduce the outage test](#verify-operation-without-the-backend)
+
+The backend provides indexed Activity, cloud archive tags, Marketplace descriptions and run counts, Rulewright, Bookkeeper, and Telegram notifications. During an outage, those features are unavailable. If a chain endpoint is rate-limited, **Network endpoints** in the workspace lets you select a different HTTPS RPC.
 
 ## Judge walkthrough
 
@@ -126,7 +132,9 @@ flowchart LR
     R --> A["Rulebook Agent requests a callback"]
     A --> P["Destination callback proxy"]
     P --> V["Vault checks the rule and settles"]
-    V -.-> I["Indexer and public proof"]
+    V -.-> I["Indexer for history"]
+    B["Browser via public RPCs"] -.-> A
+    B -.-> V
 ```
 
 | Component                  | Responsibility                                                                                                                                                                                                 | Source                                                                                                                                    |
@@ -134,7 +142,7 @@ flowchart LR
 | Builder and shared package | Encode the trigger, branches, actions, and per-run caps. The owner authorizes the program on the Vault before enabling it on the Reactive Agent.                                                               | [Recipe implementation](packages/shared/src/workflowV2Recipes.ts) · [Program validation](contracts/src/workflow/v2/WorkflowProgramV2.sol) |
 | Reactive Agent             | Subscribe to matching logs and request a callback carrying the origin chain, transaction hash, log index, and observed value. Scheduled rules use `Cron100` to wake up and compare timestamps for eligibility. | [Agent](contracts/src/workflow/v2/WorkflowAgentV2.sol) · [Reaction logic](contracts/src/workflow/v2/WorkflowAgentReactV2.sol)             |
 | Destination Vault          | Authenticate the callback proxy and linked Agent, check the authorized program hash and epoch, evaluate the branch, enforce limits, and record the outcome.                                                    | [Vault](contracts/src/workflow/v2/WorkflowVaultV2.sol) · [Settlement](contracts/src/workflow/v2/WorkflowVaultSettlementV2.sol)            |
-| Backend                    | Index the chain events for Activity and public proof. The Agent and Vault execute the workflow even with the app closed.                                                                                       | [Workflow backend](backend/src/workflows/)                                                                                                |
+| Backend                    | Index chain events for Activity, Marketplace metrics, and faster proof lookups. Provide cloud archive tags and off-chain services.                                                                             | [Workflow backend](backend/src/workflows/)                                                                                                |
 
 ## Authorization and custody
 
@@ -145,7 +153,7 @@ flowchart LR
 | Wallet owner   | Authorizes the exact program on the Vault, enables it on the Agent, and controls funding, limits, and revocation. [Workflow guide](docs/workflows.md)                                                                                                         |
 | Reactive Agent | Watches subscribed events and sends the approved program’s callback request with the origin event identity. [Reaction logic](contracts/src/workflow/v2/WorkflowAgentReactV2.sol)                                                                              |
 | Vault          | Holds principal and authenticates the callback proxy and linked Agent. It checks the program hash and current authorization epoch before enforcing the path and spending limits. [Settlement source](contracts/src/workflow/v2/WorkflowVaultSettlementV2.sol) |
-| Indexer        | Correlates dispatch and outcome events for Activity and public proof. [Indexer source](backend/src/workflows/indexerV2.ts)                                                                                                                                    |
+| Indexer        | Correlates dispatch and outcome events for Activity and speeds up proof lookups. [Indexer source](backend/src/workflows/indexerV2.ts)                                                                                                                         |
 
 To pause execution, the owner first revokes Vault authorization, then disables watching on the Agent. The Vault checks authorization at settlement, including for callbacks already in flight. The owner can withdraw Vault principal. Upgrades to the Agent or Vault require the owner to opt in to a factory-approved implementation. [Upgrade design](docs/decisions/0003-opt-in-uups-upgrades.md)
 
@@ -200,6 +208,17 @@ npm ci
 npx playwright install chromium
 ```
 
+### Frontend with public RPCs
+
+Copy `frontend/.env.example` to `frontend/.env` and set the factory configuration for the network you want to use. Set `VITE_WORKFLOW_V2_ACTIVATION=true` to enable wallet-signed activation. Build the shared package, then start the frontend on its own. [Frontend environment](frontend/.env.example) · [Deployment configuration](docs/workflows.md#deploy-and-verify)
+
+```sh
+npm run build -w packages/shared
+npm run dev -w frontend
+```
+
+### Full stack
+
 Copy the backend and frontend `.env.example` files to `.env` in their respective directories. Configure Supabase service access in the backend and set `DATABASE_URL` or `SUPABASE_DB_URL` to apply migrations to your development database. Use matching deployment settings for the client and API. [Backend environment](backend/.env.example) · [Frontend environment](frontend/.env.example) · [Deployment configuration](docs/workflows.md#deploy-and-verify)
 
 ```sh
@@ -225,6 +244,16 @@ npx playwright test workflow-simulator-v2.spec.ts workflow-verification-v2.spec.
 ```
 
 Local integration tests exercise contract behavior with controlled event delivery. The explorer receipts document live execution on the listed networks. [CI workflow](.github/workflows/ci.yml) · [Coverage gates and automated evidence](docs/submission-evidence.md#verified-automated-evidence) · [Deployment guide](deployments/README.md)
+
+### Verify operation without the backend
+
+With the tools and dependencies from [Run locally](#run-locally), run the outage tests from the repository root. The browser test blocks Rulebook’s API calls while the local Anvil RPCs stay available. It checks workflow discovery and editing, a signed pause and USDC withdrawal, copying an on-chain listing, and opening a bundled proof. [Outage browser test](frontend/e2e/offline-backend.spec.ts)
+
+```sh
+npm run build -w packages/shared
+npm run build -w contracts
+npx playwright test frontend/e2e/offline-backend.spec.ts
+```
 
 ### Verify the Mainnet and Testnet receipts
 
@@ -356,7 +385,7 @@ console.log('Confirmed 1.20 USDC in and 0.20 USDC out for', expected.runId);
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | [Contracts](contracts/src/workflow/v2/) · [tests](contracts/test/)                                                                                         | Reactive Agents, Vaults, factories, workflow validation, and settlement.      |
 | [Shared package](packages/shared/) · [frontend](frontend/src/workflows/)                                                                                   | Recipes, program encoding, visual builder, approval review, and proof viewer. |
-| [Indexer](backend/src/workflows/indexerV2.ts) · [Workflow API](backend/src/workflows/routesV2.ts) · [Proof page](frontend/src/workflows/WorkflowProof.tsx) | Cross-chain event indexing and the API used by activity and public proofs.    |
+| [Indexer](backend/src/workflows/indexerV2.ts) · [Workflow API](backend/src/workflows/routesV2.ts) · [Proof page](frontend/src/workflows/WorkflowProof.tsx) | Cross-chain indexing for Activity and proofs with direct RPC fallback.        |
 | [Deployment records](deployments/)                                                                                                                         | Network configuration, deployed revisions, and release smoke records.         |
 
 ## Further reading

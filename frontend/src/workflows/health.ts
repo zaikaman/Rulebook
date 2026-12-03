@@ -19,7 +19,7 @@ import { useNetworkMode, withNetworkQuery } from '@/lib/networkMode';
 import { appRoutes } from '@/lib/routes';
 import { configuredFundsChains, readFundsV2, readWorkflowV2 } from './chainV2';
 import { workflowFundingNeeds } from './fundingV2';
-import { v2ApiBase } from './listingV2';
+import { indexerJson } from '@/lib/indexer';
 import { useWorkflowCredits } from './WorkflowCredit';
 
 export type WorkflowHealthItem = Pick<
@@ -44,13 +44,13 @@ export interface WorkflowHealthRow {
 }
 
 async function readOwnerHealth(owner: Address, mode: NetworkMode, signal: AbortSignal) {
-  const response = await fetch(`${v2ApiBase}/v3/health?owner=${owner}&network=${mode}`, {
+  const { response, body } = await indexerJson(`/v3/health?owner=${owner}&network=${mode}`, {
     signal,
     cache: 'no-store',
     headers: { accept: 'application/json' },
   });
   if (!response.ok) throw new Error('Workflow health could not be loaded.');
-  return workflowHealthResponseSchema.parse(await response.json());
+  return workflowHealthResponseSchema.parse(body);
 }
 
 /**

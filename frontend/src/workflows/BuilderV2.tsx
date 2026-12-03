@@ -94,6 +94,7 @@ import { LoadingRegion, Skeleton } from '@/components/chrome/Skeleton';
 import { Spinner } from '@/components/chrome/Spinner';
 import { NetworkBadge } from '@/components/NetworkBadge';
 import { useNetworkMode, withNetworkQuery } from '@/lib/networkMode';
+import { IndexerUnavailable } from '@/lib/indexer';
 import { setupHref } from '@/lib/routes';
 import { RequireAccountSetup, useLinkedAccount } from './useLinkedAccount';
 import { WorkflowCanvas, type GraphSelection, type WorkflowNodePositions } from './Graph';
@@ -887,6 +888,7 @@ export function WorkflowBuilderV2() {
     queryKey: archiveStateQueryKey(address, mode, id.data, query.data?.chain),
     enabled: Boolean(id.success && address && query.data),
     queryFn: ({ signal }) => readArchiveState(address!, mode, id.data!, query.data!.chain, signal),
+    retry: false,
   });
   if (raw && !id.success) return <p role="alert">This workflow link is invalid.</p>;
   if (raw && !isDeploymentConfigured) {
@@ -927,8 +929,10 @@ export function WorkflowBuilderV2() {
     );
   if (query.error) return <p role="alert">{query.error.message}</p>;
   const onChain = query.data;
+  const archiveOffline = archiveQuery.error instanceof IndexerUnavailable;
   if (
     onChain &&
+    !archiveOffline &&
     archiveQuery.data?.archived &&
     archiveQuery.data.epoch === onChain.auth[1].toString() &&
     !onChain.auth[3] &&
@@ -956,7 +960,7 @@ export function WorkflowBuilderV2() {
         The weekly budget could not be read. Reopen this workflow before editing it.
       </p>
     );
-  if (raw && archiveQuery.error) {
+  if (raw && archiveQuery.error && !archiveOffline) {
     return (
       <Callout
         title="Archive status unavailable"
@@ -1002,6 +1006,7 @@ export function WorkflowBuilderV2() {
       startReview={startReview}
       onConsumeReview={consumeReview}
       active={query.data?.active}
+      archiveOffline={archiveOffline}
       initialWeeklySpent={
         budgetQuery.data
           ? { usdc: budgetQuery.data.usdcSpent, weth: budgetQuery.data.wethSpent }
@@ -1078,6 +1083,7 @@ function Editor({
   onConsumeReview,
   storageKey,
   active = false,
+  archiveOffline = false,
   initialWeeklySpent,
 }: {
   id?: Hex;
@@ -1088,6 +1094,7 @@ function Editor({
   onConsumeReview?: () => void;
   storageKey: string;
   active?: boolean;
+  archiveOffline?: boolean;
   initialWeeklySpent?: { readonly usdc: bigint; readonly weth: bigint };
 }) {
   const wallet = useWorkflowV2Wallet();
@@ -2343,6 +2350,13 @@ function Editor({
       )}
       {isMainnet && !isDeploymentConfigured && (
         <MainnetUnavailableCallout context="Workflow creation" />
+      )}
+      {archiveOffline && (
+        <Callout title="Indexer offline" tone="recovery">
+          <p role="status">
+            Cloud archive status is unavailable. Edits still use the live workflow and budget.
+          </p>
+        </Callout>
       )}
       {recipes ? (
         <RecipePicker

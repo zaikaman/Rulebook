@@ -9,6 +9,7 @@ import { useNetworkMode, withNetworkQuery } from '@/lib/networkMode';
 import { appRoutes, isActiveRoute } from '@/lib/routes';
 import { Badge, Button } from '@/ui';
 import { NetworkModeSwitch } from './NetworkModeSwitch.js';
+import { NetworkEndpointSettings } from './NetworkEndpointSettings';
 import { NewWorkflowLink } from './NewWorkflowLink.js';
 import { WalletControl } from './WalletControl.js';
 import { Wordmark } from './Wordmark.js';
@@ -71,7 +72,10 @@ export function AppMobileNav() {
             {automationName}
           </span>
         </div>
-        <NetworkModeSwitch compact testIdPrefix="mobile-network-mode" />
+        <div className="flex items-center gap-1">
+          <NetworkEndpointSettings compact />
+          <NetworkModeSwitch compact testIdPrefix="mobile-network-mode" />
+        </div>
       </div>
       <nav ref={navRef} aria-label="Workspace" className="app-mobile-tabs">
         {items.map((item) => {

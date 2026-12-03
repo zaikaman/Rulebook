@@ -118,7 +118,8 @@ import {
 import { toDraft } from './modelV2';
 import { WorkflowCanvas } from './Graph';
 import { canvasLeaf, diagramV2 } from './diagramV2';
-import { v2ApiBase } from './listingV2';
+import { indexerJson } from '@/lib/indexer';
+import { runProofPath } from './runProof';
 import { WorkflowCreditNotice } from './WorkflowCredit';
 import { useChainGasPrices } from './useGasPrices';
 import { useWorkflowHealth, workflowHealthHref, shortRun } from './health';
@@ -234,7 +235,16 @@ export function WorkflowsV2() {
         />
       )}
 
-      {rows.error && (
+      {rows.data?.indexerOffline && (
+        <Callout title="Indexer offline" tone="recovery">
+          <p role="status">
+            Current shows live on-chain workflows. You can pause, edit, top up, and withdraw. Run
+            history and cloud archive filters are temporarily unavailable.
+          </p>
+        </Callout>
+      )}
+
+      {rows.error && !rows.data && (
         <div className="rb-alert" role="alert">
           <span>{rows.error.message}</span>
           <button type="button" onClick={() => void rows.refetch()}>
@@ -256,7 +266,7 @@ export function WorkflowsV2() {
         </div>
       )}
 
-      {health.runsUnavailable && (
+      {health.runsUnavailable && !rows.data?.indexerOffline && (
         <p className="app-alert" data-tone="warning" role="status">
           Run history could not be loaded. Statuses still reflect the workflow and credit state.
         </p>
@@ -277,9 +287,14 @@ export function WorkflowsV2() {
               />
             ),
             count: option.value === scope ? rows.data?.total : undefined,
+            disabled: option.value === 'archived' && rows.data?.indexerOffline,
           }))}
           value={scope}
-          aside={scope === 'archived' && rows.isSuccess ? 'Run history stays available' : undefined}
+          aside={
+            scope === 'archived' && rows.data && !rows.data.indexerOffline
+              ? 'Run history stays available'
+              : undefined
+          }
           onChange={(value) => {
             const next = new URLSearchParams(params);
             if (value === 'archived') next.set('scope', value);
@@ -305,6 +320,7 @@ export function WorkflowsV2() {
         rows.data &&
         !after &&
         !rows.data.syncing &&
+        !(scope === 'archived' && rows.data.indexerOffline) &&
         rows.data.workflows.length === 0 &&
         failedChains.length === 0 &&
         (scope === 'archived' ? (
@@ -415,11 +431,19 @@ export function WorkflowsV2() {
                           Last success{' '}
                           <Link
                             className="app-link"
-                            to={withNetworkQuery(`${appRoutes.runs}/${view.lastSuccess.id}`, mode)}
+                            to={runProofPath(view.lastSuccess.id, mode, {
+                              agent: row.agent,
+                              vault: row.vault,
+                              chain: row.chain,
+                              dispatch: view.lastSuccess.lasnaTransaction,
+                              settlement: view.lastSuccess.destinationTransaction ?? undefined,
+                            })}
                           >
                             {shortRun(view.lastSuccess.id)}
                           </Link>
                         </>
+                      ) : rows.data?.indexerOffline || health.runsUnavailable ? (
+                        'Run history unavailable'
                       ) : health.pending ? (
                         'Checking run history…'
                       ) : (
@@ -486,6 +510,7 @@ export function WorkflowDetailV2() {
     enabled: Boolean(viewOwner && id.success && data.data && !isDemoMode),
     queryFn: ({ signal }) => readArchiveState(viewOwner!, mode, id.data!, data.data!.chain, signal),
     refetchInterval: 12_000,
+    retry: false,
   });
   if (!id.success) return <p role="alert">This workflow link is invalid.</p>;
   if (!isDeploymentConfigured) {
@@ -545,6 +570,7 @@ export function WorkflowDetailV2() {
     );
   const item = data.data;
   const archived =
+    archive.isSuccess &&
     archive.data?.archived &&
     archive.data.epoch === item.auth[1].toString() &&
     !item.auth[3] &&
@@ -663,6 +689,7 @@ export function WorkflowDetailV2() {
         )}
         {!isDemoMode &&
           archive.data &&
+          archive.isSuccess &&
           (archived ? (
             <Button disabled={wallet.busy} onClick={() => void changeArchive('restore')}>
               {item.closed ? 'Restore to workflow list' : 'Restore as paused'}
@@ -1158,9 +1185,9 @@ export function WorkflowActivityV2() {
         ...(queryChain ? { chain: String(queryChain) } : {}),
         ...(after ? { after } : {}),
       });
-      const response = await fetch(`${v2ApiBase}/v3/activity?${params}`, { signal });
+      const { response, body } = await indexerJson(`/v3/activity?${params}`, { signal });
       if (!response.ok) throw new Error('Couldn’t read workflow activity.');
-      return activityPage.parse(await response.json());
+      return activityPage.parse(body);
     },
     refetchInterval: after ? false : 12_000,
   });
@@ -1467,7 +1494,14 @@ export function WorkflowActivityV2() {
                       hash={run.destinationTransaction}
                       label="Settlement transaction"
                     />
-                    <Link to={withNetworkQuery(`${appRoutes.runs}/${run.id}`, runMode)}>
+                    <Link
+                      to={runProofPath(run.id, runMode, {
+                        chain: run.chain,
+                        agent: run.agent,
+                        dispatch: run.lasnaTransaction,
+                        settlement: run.destinationTransaction ?? undefined,
+                      })}
+                    >
                       Public proof
                     </Link>
                     {!requestedId && (

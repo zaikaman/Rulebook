@@ -254,7 +254,14 @@ test('surfaces recent verified runs on /proof and stays responsive at 390px', as
   });
 
   await firstRunLink.click();
-  await expect(page).toHaveURL(`${FIXTURE_FRONTEND_URL}/runs/${sampleRun.id}?network=testnet`);
+  await expect(page).toHaveURL((url) => url.pathname === `/runs/${sampleRun.id}`);
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
+    network: 'testnet',
+    chain: String(sampleRun.chain),
+    vault: sampleRun.vault,
+    dispatch: sampleRun.lasnaTransaction,
+    settlement: sampleRun.destinationTransaction,
+  });
   await expect(page.getByRole('region', { name: 'Cross-chain timing' })).toContainText(
     '3 s between origin and settlement blocks',
   );

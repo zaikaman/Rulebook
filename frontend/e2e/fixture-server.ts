@@ -302,8 +302,8 @@ async function main(): Promise<void> {
   );
   const anvilPath =
     process.env.ANVIL_PATH?.trim() || (existsSync(defaultAnvil) ? defaultAnvil : 'anvil');
-  // Accounts 10 and 11 isolate the workflow operations test and its retry.
-  const anvilOptions = ['--accounts', '12', '--silent'];
+  // Accounts 10–13 isolate the workflow operations and offline tests and their retries.
+  const anvilOptions = ['--accounts', '14', '--silent'];
   const anvil: ChildProcess = spawn(
     anvilPath,
     ['--chain-id', '1301', '--port', String(ANVIL_RPC_PORT), ...anvilOptions],

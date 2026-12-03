@@ -44,6 +44,12 @@ export class ApiError extends Error {
   }
 }
 
+export function isApiUnavailable(error: unknown) {
+  return error instanceof ApiError
+    ? error.status >= 500
+    : error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError');
+}
+
 export class ApiClient {
   constructor(
     private readonly baseUrl: string,
@@ -58,12 +64,15 @@ export class ApiClient {
   ): Promise<T> {
     // Native `fetch` must be invoked with the global receiver in browsers; calling it as
     // `this.fetchImpl(...)` throws "Illegal invocation".
+    const timeout = AbortSignal.timeout(10_000);
+    const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
     const response = await this.fetchImpl.call(globalThis, `${baseUrl}${path}`, {
       ...init,
-      signal: init?.signal ?? AbortSignal.timeout(10_000),
+      signal,
       headers: { accept: 'application/json', ...init?.headers },
     });
     const body: unknown = await response.json().catch(() => null);
+    signal.throwIfAborted();
 
     if (!response.ok) {
       const parsed = apiErrorSchema.safeParse(body);

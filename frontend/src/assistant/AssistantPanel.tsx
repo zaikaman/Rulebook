@@ -26,12 +26,12 @@ import { useAccount, useSignMessage } from 'wagmi';
 
 import { WalletControl } from '@/components/chrome/WalletControl';
 import { MainnetUnavailableCallout } from '@/components/MainnetUnavailableCallout';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, isApiUnavailable } from '@/lib/api';
 import { revokeAssistantSession, streamAssistant } from '@/lib/assistant';
 import { useDemoMode } from '@/lib/demoMode';
 import { isWalletRejection } from '@/lib/errors';
 import { useNetworkMode } from '@/lib/networkMode';
-import { Badge, Button, Callout, Dialog, ErrorState } from '@/ui';
+import { Badge, Button, Callout, Dialog } from '@/ui';
 import '../styles/assistant.css';
 
 type Session = { owner: string; network: NetworkMode; token: string; demo?: boolean };
@@ -123,6 +123,9 @@ export function AssistantPanel({
   const [streaming, setStreaming] = useState(false);
   const [status, setStatus] = useState<string>();
   const [error, setError] = useState<string>();
+  const [offline, setOffline] = useState(false);
+  const available =
+    isDeploymentConfigured && !offline && !availability.isError && availability.data?.available;
 
   const usableSession =
     session &&
@@ -161,6 +164,7 @@ export function AssistantPanel({
     setStreaming(false);
     setStatus(undefined);
     setError(undefined);
+    setOffline(false);
   }, [mode]);
 
   useEffect(() => {
@@ -222,6 +226,10 @@ export function AssistantPanel({
       setConversationId(undefined);
     } catch (cause) {
       if (controller.signal.aborted) return;
+      if (!isWalletRejection(cause) && isApiUnavailable(cause)) {
+        setOffline(true);
+        return;
+      }
       setError(
         isWalletRejection(cause)
           ? 'Wallet verification declined. Try again when you are ready.'
@@ -253,6 +261,10 @@ export function AssistantPanel({
       enterDemoMode();
     } catch (cause) {
       if (controller.signal.aborted) return;
+      if (isApiUnavailable(cause)) {
+        setOffline(true);
+        return;
+      }
       setError(
         cause instanceof ApiError && cause.code !== 'http_error'
           ? cause.message
@@ -274,7 +286,7 @@ export function AssistantPanel({
 
   async function send(value?: string) {
     const question = (value ?? input).trim();
-    if (!question || !usableSession || operation.current) return;
+    if (!available || !question || !usableSession || operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
     const assistantId = id();
@@ -364,6 +376,12 @@ export function AssistantPanel({
             ...message,
             error: expiredMessage,
           }));
+        } else if (isApiUnavailable(cause)) {
+          setOffline(true);
+          updateAssistant(assistantId, (message) => ({
+            ...message,
+            error: 'Bookkeeper went offline before answering.',
+          }));
         } else {
           updateAssistant(assistantId, (message) => ({
             ...message,
@@ -418,24 +436,26 @@ export function AssistantPanel({
           Checking Bookkeeper availability…
         </p>
       );
-    if (availability.isError)
-      return (
-        <ErrorState
-          message="Bookkeeper could not check availability."
-          detail={availability.error?.message}
-          onRetry={() => void availability.refetch()}
-        />
-      );
-    if (!availability.data?.available)
+    if (!available)
       return (
         <Callout
-          title="Bookkeeper is unavailable"
-          action={<Button onClick={() => void availability.refetch()}>Check again</Button>}
+          title={
+            offline || availability.isError ? 'Bookkeeper is offline' : 'Bookkeeper is unavailable'
+          }
+          action={
+            <Button
+              disabled={availability.isFetching}
+              onClick={() => {
+                void availability.refetch().then((result) => {
+                  if (result.isSuccess) setOffline(false);
+                });
+              }}
+            >
+              Check again
+            </Button>
+          }
         >
-          <p>
-            The assistant needs the backend model configuration. You can still build, fund, and
-            monitor workflows from the workspace.
-          </p>
+          <p role="status">You can still manage workflows and funds from the workspace.</p>
         </Callout>
       );
     if (!usableSession && !address) {
@@ -737,7 +757,7 @@ export function AssistantPanel({
                 variant="primary"
                 className="app-icon-button"
                 aria-label="Send question"
-                disabled={streaming || !input.trim()}
+                disabled={!available || streaming || !input.trim()}
               >
                 {streaming ? (
                   <span className="app-assistant-spinner" aria-hidden="true" />

@@ -46,7 +46,7 @@ import {
 import { useAccount, useSignMessage } from 'wagmi';
 
 import { MainnetUnavailableCallout } from '@/components/MainnetUnavailableCallout';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, isApiUnavailable } from '@/lib/api';
 import { isWalletRejection } from '@/lib/errors';
 import { useNetworkMode } from '@/lib/networkMode';
 import { Button, Callout } from '@/ui';
@@ -226,6 +226,9 @@ export function RulewrightDialog({
   const [history, setHistory] = useState<RulewrightRequest['followUps']>([]);
   const [preview, setPreview] = useState<{ result: RulewrightResult; baseline?: V2Draft }>();
   const [error, setError] = useState<string>();
+  const [offline, setOffline] = useState(false);
+  const available =
+    isDeploymentConfigured && !offline && !availability.isError && availability.data?.available;
 
   const activeSession =
     verified &&
@@ -256,6 +259,7 @@ export function RulewrightDialog({
     setHistory([]);
     setAnswer('');
     setError(undefined);
+    setOffline(false);
   }, [mode, session]);
 
   useEffect(() => {
@@ -270,7 +274,7 @@ export function RulewrightDialog({
   }, []);
 
   async function verify() {
-    if (!address || !connector || operation.current) return;
+    if (!available || !address || !connector || operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
     const { signal } = controller;
@@ -300,6 +304,8 @@ export function RulewrightDialog({
       if (!signal.aborted)
         if (isWalletRejection(cause)) {
           setError('Wallet verification declined. Try again when you’re ready.');
+        } else if (isApiUnavailable(cause)) {
+          setOffline(true);
         } else {
           setError(
             cause instanceof ApiError && cause.code !== 'http_error'
@@ -314,7 +320,7 @@ export function RulewrightDialog({
   }
 
   async function startDemoSession() {
-    if (isMainnet || operation.current) return;
+    if (!available || isMainnet || operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
     const { signal } = controller;
@@ -333,6 +339,10 @@ export function RulewrightDialog({
       setVerified(next);
     } catch (cause) {
       if (!signal.aborted) {
+        if (isApiUnavailable(cause)) {
+          setOffline(true);
+          return;
+        }
         setError(
           cause instanceof ApiError && cause.code !== 'http_error'
             ? cause.message
@@ -349,6 +359,7 @@ export function RulewrightDialog({
     event.preventDefault();
     const text = (question ? answer : prompt).trim();
     if (
+      !available ||
       !activeSession ||
       !text ||
       operation.current ||
@@ -378,6 +389,10 @@ export function RulewrightDialog({
       setAnswer('');
     } catch (cause) {
       if (signal.aborted) return;
+      if (isApiUnavailable(cause)) {
+        setOffline(true);
+        return;
+      }
       if (cause instanceof ApiError && cause.status === 401) {
         session.current = undefined;
         setVerified(undefined);
@@ -415,16 +430,29 @@ export function RulewrightDialog({
         </p>
       );
     }
-    if (!availability.data?.available) {
+    if (!available) {
       return (
-        <div className="rb-rulewright__card" data-tone="muted">
-          <span className="rb-rulewright__card-mark" aria-hidden="true">
-            <HugeiconsIcon icon={Alert02Icon} size={18} strokeWidth={1.7} />
-          </span>
+        <Callout
+          title={
+            offline || availability.isError ? 'Rulewright is offline' : 'Rulewright is unavailable'
+          }
+          action={
+            <Button
+              disabled={availability.isFetching}
+              onClick={() => {
+                void availability.refetch().then((result) => {
+                  if (result.isSuccess) setOffline(false);
+                });
+              }}
+            >
+              Check again
+            </Button>
+          }
+        >
           <p role="status">
-            Rulewright is unavailable right now. You can build or edit the workflow on the canvas.
+            You can still build, edit, and simulate workflows directly on the canvas.
           </p>
-        </div>
+        </Callout>
       );
     }
     if (!activeSession && !address) {
@@ -670,7 +698,6 @@ export function RulewrightDialog({
     );
   }
 
-  const available = isDeploymentConfigured && availability.data?.available;
   const showSteps = Boolean(activeSession && available);
 
   return (

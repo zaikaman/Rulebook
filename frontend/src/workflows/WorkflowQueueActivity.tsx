@@ -10,6 +10,7 @@ import { Link } from 'react-router';
 import type { Address, Hex } from 'viem';
 
 import { withNetworkQuery } from '@/lib/networkMode';
+import { indexerJson, IndexerUnavailable } from '@/lib/indexer';
 import { appRoutes } from '@/lib/routes';
 import {
   Badge,
@@ -22,7 +23,6 @@ import {
   PanelHeading,
 } from '@/ui';
 import { v2Explorer } from './chainV2';
-import { v2ApiBase } from './listingV2';
 
 export function WorkflowQueueActivity({
   owner,
@@ -43,12 +43,16 @@ export function WorkflowQueueActivity({
       if (workflow) params.set('workflow', workflow);
       if (chain) params.set('chain', String(chain));
       if (after) params.set('after', after);
-      const response = await fetch(`${v2ApiBase}/v3/activity/queue?${params}`, { signal });
+      const { response, body } = await indexerJson(`/v3/activity/queue?${params}`, { signal });
       if (!response.ok) throw new Error('Sweep queue activity could not be loaded.');
-      return workflowQueueActivityPageSchema.parse(await response.json());
+      return workflowQueueActivityPageSchema.parse(body);
     },
     refetchInterval: after ? false : 12_000,
+    retry: false,
   });
+  if (queue.error instanceof IndexerUnavailable) {
+    return <p role="status">Sweep queue history is unavailable while the indexer is offline.</p>;
+  }
   const events = queue.data?.events ?? [];
   if (!queue.isError && !events.length && !after) return null;
 

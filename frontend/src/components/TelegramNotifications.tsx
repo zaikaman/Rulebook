@@ -19,9 +19,10 @@ import { useSignTypedData } from 'wagmi';
 
 import { useChainGuard } from '../hooks/useChainGuard.js';
 import { Spinner } from './chrome/Spinner.js';
-import { api, ApiError } from '../lib/api.js';
+import { api, ApiError, isApiUnavailable } from '../lib/api.js';
 import { useNetworkMode, withNetworkQuery } from '../lib/networkMode.js';
 import { appRoutes } from '../lib/routes.js';
+import { Button, Callout } from '@/ui';
 
 type Pairing = Awaited<ReturnType<typeof api.telegramPair>>;
 
@@ -42,7 +43,19 @@ export function TelegramNotifications(props: NotificationProps) {
     queryKey: ['telegram-availability', workflow, networkMode.mode],
     queryFn: () => api.telegramAvailability(workflow, networkMode.mode),
     staleTime: 60_000,
+    retry: false,
   });
+  if (availability.isError && workflow && !props.workflowId) {
+    return (
+      <Callout
+        title="Telegram is offline"
+        action={<Button onClick={() => void availability.refetch()}>Check again</Button>}
+      >
+        <p role="status">Pairing and delivery settings are temporarily unavailable.</p>
+      </Callout>
+    );
+  }
+  if (availability.isError) return null;
   if (!availability.data?.available) {
     if (!workflow || props.workflowId || availability.isPending) return null;
     return (
@@ -62,28 +75,9 @@ export function TelegramNotifications(props: NotificationProps) {
           <span className="rb-chip">Unavailable</span>
         </header>
         <div className="rb-panel-body">
-          {availability.isError ? (
-            <div className="rb-notify-callout" data-tone="error">
-              <span className="rb-notify-callout-icon" aria-hidden="true">
-                <HugeiconsIcon icon={Alert02Icon} size={17} strokeWidth={1.7} />
-              </span>
-              <div className="rb-notify-callout-copy">
-                <p className="rb-notify-title">Availability could not be checked.</p>
-                <p className="rb-notify-copy">Try again before configuring delivery.</p>
-              </div>
-              <button
-                type="button"
-                className="app-button"
-                onClick={() => void availability.refetch()}
-              >
-                Check again
-              </button>
-            </div>
-          ) : (
-            <p className="rb-notify-copy">
-              Telegram notifications are unavailable on this deployment.
-            </p>
-          )}
+          <p className="rb-notify-copy">
+            Telegram notifications are unavailable on this deployment.
+          </p>
         </div>
       </section>
     );
@@ -157,6 +151,11 @@ function TelegramSettingsPanel(props: NotificationProps) {
         queryClient.setQueryData(settingsKey, result);
       }
     } catch (failure) {
+      if (isApiUnavailable(failure)) {
+        await settings.refetch();
+        setError('Telegram is temporarily unavailable. Try again when it reconnects.');
+        return;
+      }
       if (failure instanceof ApiError && failure.status === 401) {
         await queryClient.cancelQueries({ queryKey: settingsKey });
         queryClient.setQueryData(settingsKey, null);
@@ -270,7 +269,7 @@ function TelegramSettingsPanel(props: NotificationProps) {
     state === 'verify'
       ? 'Verify the owner wallet to manage delivery for this account.'
       : state === 'error'
-        ? 'Telegram settings could not be loaded. Retry below.'
+        ? 'Telegram settings are temporarily unavailable.'
         : state === 'loading'
           ? 'Checking the Telegram connection for this wallet.'
           : state === 'connected'
@@ -337,8 +336,8 @@ function TelegramSettingsPanel(props: NotificationProps) {
               <HugeiconsIcon icon={Alert02Icon} size={17} strokeWidth={1.7} />
             </span>
             <div className="rb-notify-callout-copy">
-              <p className="rb-notify-title">Telegram settings are unavailable.</p>
-              <p className="rb-notify-copy">The connection could not be read.</p>
+              <p className="rb-notify-title">Telegram pairing is unavailable.</p>
+              <p className="rb-notify-copy">Check the connection before managing delivery.</p>
             </div>
             <button type="button" className="app-button" onClick={() => void settings.refetch()}>
               Retry loading Telegram settings

@@ -8,6 +8,7 @@ import { useNetworkMode, withNetworkQuery } from '@/lib/networkMode';
 import { appRoutes, isActiveRoute } from '@/lib/routes';
 import { Badge } from '@/ui';
 import { NewWorkflowLink } from './NewWorkflowLink.js';
+import { NetworkEndpointSettings } from './NetworkEndpointSettings';
 import { Wordmark } from './Wordmark.js';
 import { workflowNavigation } from './workflowNavigation.js';
 
@@ -130,6 +131,8 @@ export function AppSidebar() {
           </p>
           <p data-testid="sidebar-funds-summary">{settlementSummary}</p>
         </div>
+
+        <NetworkEndpointSettings />
 
         <Link to={withNetworkQuery(appRoutes.landing, mode)} className="app-rail-back">
           <HugeiconsIcon icon={ArrowLeft01Icon} size={14} aria-hidden="true" />

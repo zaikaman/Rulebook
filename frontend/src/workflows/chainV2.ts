@@ -412,22 +412,106 @@ async function readWorkflowVersionDetails(item: Awaited<ReturnType<typeof workfl
 
 export interface WorkflowListResultV2 {
   readonly workflows: Awaited<ReturnType<typeof readWorkflowVersionDetails>>[];
-  readonly failedChains: SettlementChain[];
+  readonly failedChains: SupportedChainId[];
+}
+
+interface WorkflowReference {
+  readonly chain: SettlementChain;
+  readonly id: Hex;
+}
+
+export async function readWorkflowReferencesFromChain(
+  owner: Address,
+  mode: NetworkMode,
+  signal?: AbortSignal,
+) {
+  const chains = configuredFundsChains(mode);
+  const automationChain = automationChainFor(mode);
+  const [agentResult, ...vaultResults] = await Promise.allSettled([
+    (async () => {
+      const agent = await readAgent(owner, undefined, mode);
+      if (agent === zeroAddress) return [];
+      const ids = await readAgentWorkflowIds(agent, mode);
+      const entries = [];
+      for (let start = 0; start < ids.length; start += 8) {
+        signal?.throwIfAborted();
+        const batch = ids.slice(start, start + 8);
+        entries.push(
+          ...(await Promise.allSettled(
+            batch.map(async (id) => ({ id, entry: await v2Entry(agent, id, mode) })),
+          )),
+        );
+      }
+      return entries;
+    })(),
+    ...chains.map(async (chain) => {
+      const vault = await readVault(owner, chain);
+      if (vault === zeroAddress) return [];
+      return workflowClient(chain).readContract({
+        address: vault,
+        abi: workflowVaultV2Abi,
+        functionName: 'workflowIds',
+      });
+    }),
+  ] as const);
+  signal?.throwIfAborted();
+  const failedChains: SupportedChainId[] = [];
+  const items: WorkflowReference[] = [];
+  if (agentResult.status === 'rejected') {
+    failedChains.push(automationChain);
+  } else {
+    for (const result of agentResult.value.toReversed()) {
+      if (result.status === 'rejected') {
+        if (!failedChains.includes(automationChain)) failedChains.push(automationChain);
+        continue;
+      }
+      const { id, entry } = result.value;
+      const chain = entry[5];
+      if (isFundsChain(chain) && chains.includes(chain)) items.push({ id, chain });
+    }
+  }
+  for (const [index, chain] of chains.entries()) {
+    const result = vaultResults[index];
+    if (result?.status === 'fulfilled') {
+      for (const id of result.value.toReversed()) items.push({ id, chain });
+    } else {
+      failedChains.push(chain);
+    }
+  }
+  // Put Agent references first, newest known ID first within each source.
+  const unique = new Map<string, WorkflowReference>();
+  for (const item of items) {
+    const key = `${item.chain}:${item.id.toLowerCase()}`;
+    if (!unique.has(key)) unique.set(key, item);
+  }
+  return { items: [...unique.values()], failedChains };
 }
 
 export async function readWorkflowsV2(
   owner: Address,
   mode: NetworkMode,
-  references: readonly { chain: SettlementChain; id: Hex }[],
+  references: readonly WorkflowReference[],
+  signal?: AbortSignal,
 ): Promise<WorkflowListResultV2> {
   const chains = configuredFundsChains(mode).filter((chain) =>
     references.some((row) => row.chain === chain),
   );
   if (!chains.length) return { workflows: [], failedChains: [] };
-  const [agent, vaultResults] = await Promise.all([
+  const [agentResult, ...vaultResults] = await Promise.allSettled([
     readAgent(owner, undefined, mode),
-    Promise.allSettled(chains.map((chain) => readVault(owner, chain))),
-  ]);
+    ...chains.map((chain) => readVault(owner, chain)),
+  ] as const);
+  signal?.throwIfAborted();
+  if (agentResult.status === 'rejected') {
+    return {
+      workflows: [],
+      failedChains: [
+        automationChainFor(mode),
+        ...chains.filter((_, index) => vaultResults[index]?.status === 'rejected'),
+      ],
+    };
+  }
+  const agent = agentResult.value;
   if (agent === zeroAddress) return { workflows: [], failedChains: chains };
   const failedSet = new Set<SettlementChain>();
   const vaults = new Map<SettlementChain, Address>();
@@ -443,19 +527,21 @@ export async function readWorkflowsV2(
     const vault = vaults.get(chain);
     return vault ? [{ chain, id, vault }] : [];
   });
-  const detailResults = await Promise.allSettled(
-    selected.map(async ({ chain, vault, id }) =>
-      readWorkflowVersionDetails(await workflowVersion(agent, vault, id, chain)),
-    ),
-  );
   const workflows: Awaited<ReturnType<typeof readWorkflowVersionDetails>>[] = [];
-  detailResults.forEach((result, index) => {
-    if (result.status === 'fulfilled') {
-      workflows.push(result.value);
-    } else {
-      failedSet.add(selected[index]!.chain);
-    }
-  });
+  for (let start = 0; start < selected.length; start += 4) {
+    signal?.throwIfAborted();
+    const batch = selected.slice(start, start + 4);
+    const results = await Promise.allSettled(
+      batch.map(async ({ chain, vault, id }) =>
+        readWorkflowVersionDetails(await workflowVersion(agent, vault, id, chain)),
+      ),
+    );
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled') workflows.push(result.value);
+      else failedSet.add(batch[index]!.chain);
+    });
+  }
+  signal?.throwIfAborted();
   return {
     workflows,
     failedChains: chains.filter((chain) => failedSet.has(chain)),
@@ -466,14 +552,17 @@ export async function readWorkflowsV2(
 export async function readActiveWorkflowCount(owner: Address, mode: NetworkMode = 'testnet') {
   const agent = await readAgent(owner, undefined, mode);
   if (agent === zeroAddress) return 0;
-  const autoClient = workflowClient(automationChainFor(mode));
-  const ids = await autoClient.readContract({
+  const ids = await readAgentWorkflowIds(agent, mode);
+  const entries = await Promise.all(ids.map((id) => v2Entry(agent, id, mode)));
+  return entries.filter((entry) => entry[4] !== 0).length;
+}
+
+function readAgentWorkflowIds(agent: Address, mode: NetworkMode) {
+  return workflowClient(automationChainFor(mode)).readContract({
     address: agent,
     abi: workflowAgentV2Abi,
     functionName: 'workflowIds',
   });
-  const entries = await Promise.all(ids.map((id) => v2Entry(agent, id, mode)));
-  return entries.filter((entry) => entry[4] !== 0).length;
 }
 
 export interface ActivePaymentWorkflow {

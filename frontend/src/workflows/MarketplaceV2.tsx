@@ -27,10 +27,12 @@ import { CardGridSkeleton, LoadingRegion } from '@/components/chrome/Skeleton';
 import { Spinner } from '@/components/chrome/Spinner';
 import { MainnetUnavailableCallout } from '@/components/MainnetUnavailableCallout';
 import { NetworkBadge } from '@/components/NetworkBadge';
+import { indexerJson, IndexerUnavailable } from '@/lib/indexer';
 import { useNetworkMode, withNetworkQuery } from '@/lib/networkMode';
 import {
   Badge,
   Button,
+  Callout,
   CardGrid,
   ErrorState,
   FactList,
@@ -51,7 +53,7 @@ import {
   type MarketplaceTriggerFilter,
   type V2MarketListing,
   type V2MarketPage,
-  v2ApiBase,
+  readMarketplaceFromChain,
   v2ListingId,
   v2ListingQuery,
   v2MarketPage,
@@ -178,6 +180,8 @@ export function WorkflowMarketplaceV2() {
     refetchOnMount: 'always',
     initialPageParam: null as string | null,
     queryFn: async ({ pageParam, signal }) => {
+      const cursor = typeof pageParam === 'string' ? pageParam : null;
+      const rpcCursor = cursor?.startsWith('rpc:') ? cursor.slice(4) : null;
       const params = new URLSearchParams({
         q: debouncedSearch,
         network: mode,
@@ -186,16 +190,40 @@ export function WorkflowMarketplaceV2() {
           ? { crossChain: scopeFilter === 'cross' ? 'true' : 'false' }
           : {}),
         ...(triggerFilter !== 'all' ? { trigger: triggerFilter } : {}),
-        ...(pageParam ? { after: String(pageParam) } : {}),
+        ...(cursor ? { after: cursor } : {}),
       });
-      const response = await fetch(`${v2ApiBase}/v3/marketplace?${params}`, { signal });
-      if (!response.ok) throw new Error('The Marketplace could not load.');
-      return v2MarketPage.parse(await response.json());
+      if (!rpcCursor) {
+        try {
+          const { response, body } = await indexerJson(`/v3/marketplace?${params}`, { signal });
+          if (!response.ok) throw new Error('The Marketplace could not load.');
+          return v2MarketPage.parse(body);
+        } catch (error) {
+          if (!(error instanceof IndexerUnavailable)) throw error;
+        }
+      }
+      return readMarketplaceFromChain(mode, rpcCursor, undefined, signal, (item) => {
+        const { originChain, trigger } = readListingMeta(item);
+        const crossChain = originChain !== item.chain;
+        return (
+          (!debouncedSearch || item.title.toLowerCase().includes(debouncedSearch.toLowerCase())) &&
+          (effectiveChain === 'all' || String(item.chain) === effectiveChain) &&
+          (scopeFilter === 'all' || crossChain === (scopeFilter === 'cross')) &&
+          (triggerFilter === 'all' || trigger === T[triggerFilter])
+        );
+      }).catch((cause: unknown) => {
+        signal.throwIfAborted();
+        throw new Error('The Marketplace could not load.', { cause });
+      });
     },
-    getNextPageParam: (result) => result.nextCursor,
+    getNextPageParam: (result) =>
+      result.indexerOffline && result.nextCursor ? `rpc:${result.nextCursor}` : result.nextCursor,
   });
 
-  const items = query.data?.pages.flatMap((result) => result.listings) ?? [];
+  const pages = query.data?.pages ?? [];
+  const indexerOffline = pages.some((page) => page.indexerOffline);
+  const items = pages
+    .filter((page) => Boolean(page.indexerOffline) === indexerOffline)
+    .flatMap((page) => page.listings);
   const hasFilters =
     search.trim().length > 0 ||
     effectiveChain !== 'all' ||
@@ -287,6 +315,14 @@ export function WorkflowMarketplaceV2() {
         />
       </FilterBar>
 
+      {indexerOffline && (
+        <Callout title="Marketplace indexer offline" tone="recovery">
+          <p role="status">
+            Showing verified on-chain listings. Run counts and descriptions are unavailable.
+          </p>
+        </Callout>
+      )}
+
       {query.error && (
         <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
       )}
@@ -298,7 +334,7 @@ export function WorkflowMarketplaceV2() {
           </LoadingRegion>
         )}
 
-      {query.isSuccess && !query.isPlaceholderData && !items.length && (
+      {query.isSuccess && !query.isPlaceholderData && !items.length && !query.hasNextPage && (
         <EmptyState
           icon={hasFilters ? Search01Icon : Store01Icon}
           title={hasFilters ? 'No listings match your filters' : 'Nothing published yet'}
@@ -363,7 +399,7 @@ export function WorkflowMarketplaceV2() {
                   }
                   cue="Preview"
                 >
-                  <VerifiedRunsBadge count={item.verified_runs} />
+                  {!item.fromFallback && <VerifiedRunsBadge count={item.verified_runs} />}
                   {crossChain && (
                     <Badge tone="info" plain>
                       Cross-chain
@@ -418,6 +454,13 @@ export function WorkflowListingV2() {
           </Link>
         }
       />
+      {item.fromFallback && (
+        <Callout title="Marketplace indexer offline" tone="recovery">
+          <p role="status">
+            This listing was verified on-chain. Its run count and description are unavailable.
+          </p>
+        </Callout>
+      )}
       <div className="rb-split">
         <Panel>
           <PanelHeader>
@@ -461,7 +504,14 @@ export function WorkflowListingV2() {
                   ),
                 },
                 { term: 'Listing', valueClassName: 'rb-listing-id', value: `#${item.id}` },
-                { term: 'Verified runs', value: <VerifiedRunsBadge count={item.verified_runs} /> },
+                ...(item.fromFallback
+                  ? []
+                  : [
+                      {
+                        term: 'Verified runs',
+                        value: <VerifiedRunsBadge count={item.verified_runs} />,
+                      },
+                    ]),
                 { term: 'Trigger', value: triggers[draft.trigger] },
                 { term: 'Settlement', value: <NetworkBadge chainId={item.chain} /> },
                 ...(crossChain

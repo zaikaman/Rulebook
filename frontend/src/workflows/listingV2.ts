@@ -1,9 +1,12 @@
 import {
   addressSchema,
   automationChainFor,
+  decodeWorkflowV2,
   fundsChainIdSchema,
   getChain,
+  isFundsChain,
   workflowAgentFactoryV2Abi,
+  workflowAgentV2Abi,
   workflowHexSchema,
   workflowIdSchema,
   type NetworkMode,
@@ -12,12 +15,9 @@ import { queryOptions, skipToken } from '@tanstack/react-query';
 import { decodeFunctionResult, encodeFunctionData, keccak256, maxUint256 } from 'viem';
 import { z } from 'zod';
 import { ApiError } from '@/lib/api';
+import { indexerJson, IndexerUnavailable } from '@/lib/indexer';
 import { workflowClient, workflowV2DeploymentFor } from './chainV2';
 
-export const v2ApiBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787').replace(
-  /\/$/,
-  '',
-);
 export type MarketplaceTriggerFilter = 'schedule' | 'payment' | 'price' | 'transfer';
 export type MarketplaceScopeFilter = 'all' | 'single' | 'cross';
 
@@ -42,12 +42,16 @@ const listing = z.object({
   program: workflowHexSchema,
   verified_runs: z.number().int().nonnegative().default(0),
 });
-export type V2MarketListing = z.infer<typeof listing>;
+export type V2MarketListing = z.infer<typeof listing> & { fromFallback?: true };
 export const v2MarketPage = z.object({
   listings: z.array(listing),
   nextCursor: z.string().nullable(),
 });
-export type V2MarketPage = z.infer<typeof v2MarketPage>;
+export type V2MarketPage = {
+  listings: V2MarketListing[];
+  nextCursor: string | null;
+  indexerOffline?: true;
+};
 
 const listingReadMessages = {
   syncing: 'The Marketplace is still syncing this listing.',
@@ -62,39 +66,152 @@ export class ListingReadError extends Error {
   }
 }
 
-async function getV2Listing(id: string, mode: NetworkMode, signal: AbortSignal) {
+function listingSource(mode: NetworkMode) {
   const deployment = workflowV2DeploymentFor(mode);
   const factory = deployment?.automationFactory;
   if (!factory) throw new ListingReadError('unconfigured');
-  const autoChainId = automationChainFor(mode);
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
-  const response = await fetch(`${v2ApiBase}/v3/marketplace/${id}?network=${mode}`, {
-    cache: 'no-store',
-    signal: requestSignal,
+  return { factory, client: workflowClient(automationChainFor(mode)) };
+}
+
+async function readListingReference(
+  source: ReturnType<typeof listingSource>,
+  id: string,
+  signal: AbortSignal,
+) {
+  const call = { abi: workflowAgentFactoryV2Abi, functionName: 'listings' } as const;
+  const { data } = await source.client.call({
+    to: source.factory,
+    data: encodeFunctionData({ ...call, args: [BigInt(id)] }),
+    requestOptions: { signal, retryCount: 0 },
   });
-  if (!response.ok && response.status !== 404)
+  if (!data) throw new ListingReadError('unverified');
+  return decodeFunctionResult({ ...call, data });
+}
+
+async function hydrateListing(
+  client: ReturnType<typeof workflowClient>,
+  id: string,
+  mode: NetworkMode,
+  [owner, agent, workflow, hash]: Awaited<ReturnType<typeof readListingReference>>,
+  signal: AbortSignal,
+): Promise<V2MarketListing | null> {
+  const [publishedHash, chain, title] = await client.readContract({
+    address: agent,
+    abi: workflowAgentV2Abi,
+    functionName: 'publication',
+    args: [workflow],
+  });
+  signal.throwIfAborted();
+  const program = await client.readContract({
+    address: agent,
+    abi: workflowAgentV2Abi,
+    functionName: 'programs',
+    args: [hash],
+  });
+  signal.throwIfAborted();
+  if (keccak256(program) !== hash) return null;
+  try {
+    const { originChain, trigger, chain: programChain } = decodeWorkflowV2(program);
+    if (!isFundsChain(programChain) || getChain(programChain).network !== mode) return null;
+    if (publishedHash === hash && programChain !== chain) return null;
+    return {
+      ...listing.parse({
+        id,
+        owner,
+        agent,
+        // A visible listing survives later edits. Its committed program still verifies, but
+        // the Agent's current title belongs to a different epoch.
+        title: publishedHash === hash ? title : `Published workflow #${id}`,
+        description: '',
+        workflow_id: workflow,
+        program_hash: hash,
+        chain: programChain,
+        origin_chain: originChain,
+        trigger,
+        program,
+      }),
+      fromFallback: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function readMarketplaceFromChain(
+  mode: NetworkMode,
+  cursor: string | null,
+  pageSize = 24,
+  signal = new AbortController().signal,
+  matches: (item: V2MarketListing) => boolean = () => true,
+): Promise<V2MarketPage> {
+  signal.throwIfAborted();
+  const source = listingSource(mode);
+  const count = await source.client.readContract({
+    address: source.factory,
+    abi: workflowAgentFactoryV2Abi,
+    functionName: 'listingCount',
+  });
+  const after = v2ListingId.safeParse(cursor);
+  const before = after.success ? BigInt(after.data) - 1n : count;
+  let remaining = before < count ? before : count;
+  const listings: V2MarketListing[] = [];
+  const limit = Math.min(24, Math.max(1, pageSize));
+  const batchSize = 8;
+  const scanLimit = limit * 4;
+  for (let scanned = 0; remaining > 0n && scanned < scanLimit && listings.length < limit;) {
+    signal.throwIfAborted();
+    const size = Math.min(batchSize, scanLimit - scanned, limit - listings.length);
+    const ids = Array.from({ length: size }, (_, index) => remaining - BigInt(index)).filter(
+      (id) => id > 0n,
+    );
+    const batch = await Promise.all(
+      ids.map(async (value) => {
+        const id = value.toString();
+        const reference = await readListingReference(source, id, signal);
+        return reference[4] ? hydrateListing(source.client, id, mode, reference, signal) : null;
+      }),
+    );
+    for (const item of batch) if (item && matches(item)) listings.push(item);
+    scanned += ids.length;
+    remaining -= BigInt(ids.length);
+  }
+  return {
+    listings,
+    nextCursor: remaining > 0n ? (remaining + 1n).toString() : null,
+    indexerOffline: true,
+  };
+}
+
+export async function getV2Listing(
+  id: string,
+  mode: NetworkMode,
+  signal: AbortSignal,
+): Promise<V2MarketListing> {
+  const source = listingSource(mode);
+  let indexed: Awaited<ReturnType<typeof indexerJson>> | undefined;
+  try {
+    indexed = await indexerJson(`/v3/marketplace/${id}?network=${mode}`, { signal });
+  } catch (error) {
+    if (!(error instanceof IndexerUnavailable)) throw error;
+  }
+  if (indexed && !indexed.response.ok && indexed.response.status !== 404)
     throw new ApiError(
       'http_error',
       'The Marketplace could not load this listing.',
       null,
-      response.status,
+      indexed.response.status,
     );
-
-  const call = { abi: workflowAgentFactoryV2Abi, functionName: 'listings' } as const;
-  const { data } = await workflowClient(autoChainId).call({
-    to: factory,
-    data: encodeFunctionData({ ...call, args: [BigInt(id)] }),
-    requestOptions: { signal: requestSignal, retryCount: 0 },
-  });
-  if (!data) throw new ListingReadError('unverified');
-  const [owner, agent, workflow, hash, visible] = decodeFunctionResult({ ...call, data });
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+  const reference = await readListingReference(source, id, requestSignal);
+  const [owner, agent, workflow, hash, visible] = reference;
   if (!visible) throw new ListingReadError('unavailable');
-  if (!response.ok) throw new ListingReadError('syncing');
-  const body: unknown = await response.json().catch((error: unknown) => {
-    if (error instanceof SyntaxError) throw new ListingReadError('unverified');
-    throw error;
-  });
-  const parsed = listing.safeParse(body);
+  if (!indexed) {
+    const item = await hydrateListing(source.client, id, mode, reference, requestSignal);
+    if (!item) throw new ListingReadError('unverified');
+    return item;
+  }
+  if (!indexed.response.ok) throw new ListingReadError('syncing');
+  const parsed = listing.safeParse(indexed.body);
   if (!parsed.success) throw new ListingReadError('unverified');
   const item = parsed.data;
   if (
@@ -119,7 +236,7 @@ export function v2ListingQuery(id: string | undefined, mode: NetworkMode = 'test
       if (error instanceof ListingReadError && error.kind !== 'syncing') return false;
       if (error instanceof ApiError && error.status < 500 && error.status !== 429) return false;
       // A transient request failure during indexing still gets the remaining retry budget.
-      return failures < 24;
+      return failures < (error instanceof ListingReadError && error.kind === 'syncing' ? 24 : 1);
     },
     // The indexer checks for newly confirmed blocks every five seconds.
     retryDelay: 5_000,
