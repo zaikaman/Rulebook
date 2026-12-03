@@ -16,7 +16,7 @@ import {
 
 import { DEMO_ADDRESS, FIXTURE_API_URL, FIXTURE_FRONTEND_URL, USER_ADDRESS } from './fixtureConfig';
 import { installWallet } from './wallet';
-import { featuredRecoveryRun } from '../src/lib/featuredIncomeSweep';
+import { featuredIncomeSweepRun, featuredRecoveryRun } from '../src/lib/featuredIncomeSweep';
 
 const demoDraft: V2Draft = {
   ...emptyDraft(),
@@ -139,6 +139,27 @@ async function installDemoAssistantAndRulewright(page: Page) {
     return route.fulfill({ status: 404, headers: assistantHeaders });
   });
 }
+
+test('the landing page opens the read-only Testnet account from Mainnet', async ({ page }) => {
+  await page.goto(`${FIXTURE_FRONTEND_URL}/?network=mainnet`);
+  await page.getByRole('link', { name: 'Inspect live demo' }).click();
+  await expect(page).toHaveURL(/\/workflows(?:\?|$)/);
+  await expect(page.getByTestId('network-mode-testnet')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', { name: 'Demo account mode' })).toBeVisible();
+});
+
+test('the Workflows sidebar link from Mainnet proof still offers the Testnet demo', async ({
+  page,
+}) => {
+  await page.goto(`${FIXTURE_FRONTEND_URL}/runs/${featuredIncomeSweepRun}?network=mainnet`);
+  await page.getByRole('navigation').getByRole('link', { name: 'Workflows', exact: true }).click();
+  await expect(page).toHaveURL(/\/workflows\?network=mainnet$/);
+  await page.getByRole('button', { name: 'Inspect demo account on Testnet' }).click();
+  await expect(page.getByTestId('network-mode-testnet')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', { name: 'Demo account mode' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Demo account mode' })).toBeVisible();
+});
 
 test('judges can inspect the live demo account across workspace, proof, Rulewright, and Bookkeeper without a wallet', async ({
   page,

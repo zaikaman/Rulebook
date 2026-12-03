@@ -101,6 +101,13 @@ test('?network= query parameter scopes the session without mutating localStorage
   expect(await page.evaluate(() => window.localStorage.getItem('rulebook.networkMode'))).toBe(
     'mainnet',
   );
+  await page.route(
+    (url) => url.pathname === '/v3/demo',
+    (route) =>
+      route.fulfill({
+        json: { available: false, owner: null, network: 'testnet', featuredRuns: [] },
+      }),
+  );
   await page.goto(appUrl);
   await page.route(
     (url) =>
@@ -115,7 +122,7 @@ test('?network= query parameter scopes the session without mutating localStorage
       await route.fulfill({ json: runs.find((run) => route.request().url().includes(run.id)) });
     },
   );
-  await page.getByRole('link', { name: 'Inspect live demo' }).click();
+  await page.getByRole('link', { name: 'Inspect live mainnet proof' }).click();
   await expect(page).toHaveURL(
     /\/runs\/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca\?network=mainnet$/,
   );

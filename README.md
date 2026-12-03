@@ -251,13 +251,13 @@ npm run dev
 
 ## Verification
 
-The standard suites passed **688 test cases** on December 3, 2026. This total counts each Foundry fuzz or invariant test once and excludes the opt-in Mainnet fork suite. [CI run](https://github.com/zaikaman/Rulebook/actions/runs/47049607890)
+The standard suites passed **690 test cases** in local verification. The total uses Foundry’s reported results, which count the six invariant checks as one campaign, and excludes the opt-in Mainnet fork suite.
 
 | Suite      | Cases | What it checks                                                                                                                                                                              | Run from the repository root |
 | ---------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | Foundry    |   196 | Trigger dispatch, Vault authorization, replay protection, settlement, and weekly budgets. [Contract tests](contracts/test/)                                                                 | `npm test -w contracts`      |
 | Vitest     |   402 | 65 shared cases for recipes, simulation, and program encoding, 171 backend cases for indexing and proof reads, and 166 frontend cases for builder and workspace behavior.                   | `npm test`                   |
-| Playwright |    90 | Runs Chromium on a local Anvil setup for onboarding, building and simulating a workflow, inspecting execution proof, and using the app during an API outage. [Browser tests](frontend/e2e/) | `npx playwright test`        |
+| Playwright |    92 | Runs Chromium on a local Anvil setup for onboarding, building and simulating a workflow, inspecting execution proof, and using the app during an API outage. [Browser tests](frontend/e2e/) | `npx playwright test`        |
 
 Run `npm run verify` for the full repository gate, including Solidity coverage. To focus on what judges see in the walkthrough, run the simulator and verification browser specs.
 

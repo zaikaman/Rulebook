@@ -111,13 +111,13 @@ npm run check:verified
 
 The receipt verifier checks **95 receipt checks** across the 23 documented runs, including schedule ticks, swap amounts, payout recipients, the weekly-cap skip, and the queued recovery. Follow an origin log to `Dispatched`, match the run ID to the Vault’s `Outcome`, and inspect the settlement token transfers. [Receipt verifier source](https://github.com/zaikaman/Rulebook/blob/main/scripts/verify-evidence.mjs) · [Trace a receipt through the code](https://github.com/zaikaman/Rulebook/blob/main/docs/submission-evidence.md#trace-a-receipt-through-the-code)
 
-The December 3, 2026 CI run passed **688 tests** across the standard suites. Foundry counts each fuzz or invariant case once and the opt-in Mainnet fork suite is excluded. Solidity coverage measured **96.8% lines** and **85.1% branches**. [CI run](https://github.com/zaikaman/Rulebook/actions/runs/47049607890)
+The standard suites passed **690 test cases** in local verification. The total uses Foundry’s reported results, which count the six invariant checks as one campaign, and excludes the opt-in Mainnet fork suite. The December 3, 2026 CI run measured **96.8% line coverage** and **85.1% branch coverage** for Solidity. [CI run](https://github.com/zaikaman/Rulebook/actions/runs/47049607890)
 
 | Suite      | Cases | Coverage                                                                                 |
 | ---------- | ----: | ---------------------------------------------------------------------------------------- |
 | Foundry    |   196 | Authorization, dispatch, settlement, weekly budgets, and replay protection               |
 | Vitest     |   402 | 65 shared, 171 backend, and 166 frontend cases                                           |
-| Playwright |    90 | Chromium onboarding, building, simulation, accessibility, proof, and API outage behavior |
+| Playwright |    92 | Chromium onboarding, building, simulation, accessibility, proof, and API outage behavior |
 
 Install Chromium with `npx playwright install chromium` and run `npm run verify` for the full suite. The repository README also covers frontend-only and full-stack development. [Local setup](https://github.com/zaikaman/Rulebook#run-locally) · [Verification guide](https://github.com/zaikaman/Rulebook#verification)
 

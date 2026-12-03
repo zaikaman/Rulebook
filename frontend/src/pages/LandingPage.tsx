@@ -12,12 +12,15 @@ import { SiteFooter } from '@/components/landing/site-footer.js';
 import { SiteNav } from '@/components/landing/site-nav.js';
 import { StackSection } from '@/components/landing/stack-section.js';
 import { UseCasesSection } from '@/components/landing/use-cases-section.js';
+import { useDemoMode } from '@/lib/demoMode.js';
 import { featuredIncomeSweepRun } from '@/lib/featuredIncomeSweep.js';
 import { useNetworkMode, withNetworkQuery } from '@/lib/networkMode.js';
 import { appRoutes } from '@/lib/routes.js';
 
 export function LandingPage() {
   const { mode } = useNetworkMode();
+  const { demoAvailable, connectedOwner } = useDemoMode();
+  const showDemo = demoAvailable && !connectedOwner;
   return (
     <div id="top" className="relative min-h-screen overflow-x-hidden bg-[#020202] text-neutral-300">
       <BackgroundEffects />
@@ -54,14 +57,14 @@ export function LandingPage() {
                 />
               </Link>
               <Link
-                to={withNetworkQuery(
-                  `${appRoutes.runs}/${featuredIncomeSweepRun}`,
-                  'mainnet',
-                  true,
-                )}
+                to={
+                  showDemo
+                    ? withNetworkQuery(`${appRoutes.workflows}?demo=1`, 'testnet', true)
+                    : withNetworkQuery(`${appRoutes.runs}/${featuredIncomeSweepRun}`, 'mainnet')
+                }
                 className="flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-6 py-3 text-sm font-medium text-white transition-all hover:bg-white/10"
               >
-                <span>Inspect live demo</span>
+                <span>{showDemo ? 'Inspect live demo' : 'Inspect live mainnet proof'}</span>
               </Link>
             </div>
           </div>

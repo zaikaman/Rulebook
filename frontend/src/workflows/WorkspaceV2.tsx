@@ -142,6 +142,11 @@ const workflowScopes = [
 export function WorkflowsV2() {
   const { mode, isMainnet, automationName, isDeploymentConfigured } = useNetworkMode();
   const { viewOwner, isDemoMode, demoAvailable, enterDemoMode } = useDemoMode();
+  const demoAction = !viewOwner && demoAvailable && (
+    <Button onClick={enterDemoMode}>
+      {isMainnet ? 'Inspect demo account on Testnet' : 'Inspect demo account'}
+    </Button>
+  );
   const { params, setParams, after, setPage } = useWorkflowListParams(viewOwner);
   const scope = params.get('scope') === 'archived' ? 'archived' : 'current';
   const rows = useQuery({
@@ -179,7 +184,7 @@ export function WorkflowsV2() {
 
       {!isDeploymentConfigured &&
         (isMainnet ? (
-          <MainnetUnavailableCallout context="Workflow execution" />
+          <MainnetUnavailableCallout context="Workflow execution" secondaryAction={demoAction} />
         ) : (
           <p className="rb-note">
             <HugeiconsIcon icon={InformationCircleIcon} size={15} aria-hidden="true" />
@@ -193,17 +198,13 @@ export function WorkflowsV2() {
           action={
             <div className="rb-inline">
               <WalletControl setup />
-              {demoAvailable && !isMainnet && (
-                <Button onClick={enterDemoMode}>Inspect demo account</Button>
-              )}
+              {demoAction}
             </div>
           }
         >
           <p>
             Your agent, vault, and run history all belong to the connected wallet
-            {demoAvailable && !isMainnet
-              ? ', or inspect the live read-only testnet demo account.'
-              : '.'}
+            {demoAvailable ? ', or inspect the live read-only testnet demo account.' : '.'}
           </p>
         </Callout>
       )}
