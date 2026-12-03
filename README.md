@@ -49,7 +49,7 @@ The scripted runs used **0.81 USDC in trigger payments** and paid out **0.175 US
 
 When the API is unreachable, the browser reads your Agent and Vault directly over public RPCs. You can open and edit workflows, pause them, update weekly budgets, top up credits, and withdraw Vault funds. You can also copy a published Marketplace workflow and open a public run proof from bundled records or chain receipts. [Reproduce the outage test](#verify-operation-without-the-backend)
 
-The backend provides indexed Activity, cloud archive tags, Marketplace descriptions and run counts, Rulewright, Bookkeeper, and Telegram notifications. During an outage, those features are unavailable. If a chain endpoint is rate-limited, **Network endpoints** in the workspace lets you select a different HTTPS RPC.
+The backend provides indexed Activity, cloud archive tags, Marketplace descriptions and run counts, Rulewright, Bookkeeper, and Telegram notifications. During an outage, those features are unavailable. In **Network endpoints**, you can select a different HTTPS RPC or connect a compatible indexer. [Network settings and outage behavior](docs/workflows.md#network-endpoints-and-backend-outages)
 
 ## Judge walkthrough
 
@@ -218,7 +218,7 @@ forge test --root contracts --match-test testBudgetRaceRetriesWithNewAttemptAndS
 | Unichain Sepolia (`1301`)  | Vault factory | [`0x273f4b5ed558326ac3355a84f5f60e291c7db6d6`](https://unichain-sepolia.blockscout.com/address/0x273f4b5ed558326ac3355a84f5f60e291c7db6d6) | [Creation](https://unichain-sepolia.blockscout.com/tx/0x66fad58a7add12ed3f20e5c04798df752da0e6453177ea24e9ac2df0071926e8) | [`0xb814D7C2246903AAf83767e07EC0660508483c52`](https://unichain-sepolia.blockscout.com/address/0xb814D7C2246903AAf83767e07EC0660508483c52) |
 | Base Sepolia (`84532`)     | Vault factory | [`0x5a7c7c075a0cc782c5f6167f2344e83b00937851`](https://base-sepolia.blockscout.com/address/0x5a7c7c075a0cc782c5f6167f2344e83b00937851)     | [Creation](https://base-sepolia.blockscout.com/tx/0x319f930faf3d392a500934dc82beaf1978ec66e9bdc0adfabfc7f49cfc88a4f2)     | [`0x8B343a19Ba9c3E53c8eCd968F525e8edB5f24e31`](https://base-sepolia.blockscout.com/address/0x8B343a19Ba9c3E53c8eCd968F525e8edB5f24e31)     |
 
-The hosted builder supports both Testnet and Mainnet. The testnet walkthrough uses Lasna, and the recorded real-USDC proof uses Reactive Mainnet. All 32 deployed contracts across all six networks—factories, validators, implementations, delegatecall sub-modules (`WorkflowAgentReactV2`, `WorkflowAgentFeedbackV2`, `WorkflowVaultSettlementV2`), and proof `ERC1967Proxy` contracts—are source-verified on Sourcify (which feeds Reactscan), and Unichain Mainnet, Unichain Sepolia, and Base Sepolia are also verified on Blockscout with resolved proxy implementations and decoded events. Run `npm run check:verified` to recheck live explorer verification status, or see the [contract verification helper](scripts/verify-contracts-v2.mjs). [Mainnet source revision](https://github.com/zaikaman/Rulebook/tree/8374e68e876c0a06ffdfa9802620feb29c26cd28/contracts/src/workflow/v2) · [Testnet source revision](https://github.com/zaikaman/Rulebook/tree/7eb7cc9506f6e07557a4377501936d79b5bb2dc3/contracts/src/workflow/v2) · [Testnet deployment record](deployments/workflows-v2.json) · [Mainnet deployment record](deployments/workflows-v2-mainnet.json) · [Mainnet release smoke](deployments/workflows-v2-mainnet-smoke.json)
+The hosted builder supports both Testnet and Mainnet. The testnet walkthrough uses Lasna, and the recorded real-USDC proof uses Reactive Mainnet. Sourcify verifies all 32 deployed contracts across six networks, including factories, validators, implementations, delegatecall modules, and proof `ERC1967Proxy` contracts. Run `npm run check:verified` to recheck the source matches without an API key. [Contract verification helper](scripts/verify-contracts-v2.mjs) · [Mainnet source revision](https://github.com/zaikaman/Rulebook/tree/8374e68e876c0a06ffdfa9802620feb29c26cd28/contracts/src/workflow/v2) · [Testnet source revision](https://github.com/zaikaman/Rulebook/tree/7eb7cc9506f6e07557a4377501936d79b5bb2dc3/contracts/src/workflow/v2) · [Testnet deployment record](deployments/workflows-v2.json) · [Mainnet deployment record](deployments/workflows-v2-mainnet.json) · [Mainnet release smoke](deployments/workflows-v2-mainnet-smoke.json)
 
 ## Run locally
 
@@ -251,13 +251,13 @@ npm run dev
 
 ## Verification
 
-The standard suites list **664 test cases** as of December 1, 2026. The snapshot counts each Foundry fuzz or invariant test once. The separate Mainnet fork suite is excluded.
+The standard suites passed **688 test cases** on December 3, 2026. This total counts each Foundry fuzz or invariant test once and excludes the opt-in Mainnet fork suite. [CI run](https://github.com/zaikaman/Rulebook/actions/runs/47049607890)
 
-| Suite      | Cases | What it checks                                                                                                                                                            | Run from the repository root |
-| ---------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| Foundry    |   201 | Trigger dispatch, Vault authorization, replay protection, settlement, and weekly budgets. [Contract tests](contracts/test/)                                               | `npm test -w contracts`      |
-| Vitest     |   379 | 63 shared cases for recipes, simulation, and program encoding, 165 backend cases for indexing and proof reads, and 151 frontend cases for builder and workspace behavior. | `npm test`                   |
-| Playwright |    84 | Runs Chromium on a local Anvil setup for onboarding, building and simulating a workflow, and inspecting execution proof. [Browser tests](frontend/e2e/)                   | `npx playwright test`        |
+| Suite      | Cases | What it checks                                                                                                                                                                              | Run from the repository root |
+| ---------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Foundry    |   196 | Trigger dispatch, Vault authorization, replay protection, settlement, and weekly budgets. [Contract tests](contracts/test/)                                                                 | `npm test -w contracts`      |
+| Vitest     |   402 | 65 shared cases for recipes, simulation, and program encoding, 171 backend cases for indexing and proof reads, and 166 frontend cases for builder and workspace behavior.                   | `npm test`                   |
+| Playwright |    90 | Runs Chromium on a local Anvil setup for onboarding, building and simulating a workflow, inspecting execution proof, and using the app during an API outage. [Browser tests](frontend/e2e/) | `npx playwright test`        |
 
 Run `npm run verify` for the full repository gate, including Solidity coverage. To focus on what judges see in the walkthrough, run the simulator and verification browser specs.
 

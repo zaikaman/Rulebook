@@ -45,6 +45,12 @@ Each workflow card and its detail page show one health status: **Watching for th
 
 For recovery steps and the limits of the runway estimate, see [Workflow failures and limits](runbooks/workflow-failures.md).
 
+## Network endpoints and backend outages
+
+Open **Network endpoints** from the workspace sidebar or the settings icon in the mobile header. The dialog shows RPC fields for the selected network environment. Enter an HTTPS RPC for a chain and Rulebook checks that it serves the expected chain ID before saving. You can also enter the HTTPS base URL of a compatible Rulebook indexer. The browser saves these settings locally. Leave a field blank to use its default or choose **Reset to defaults** to clear all overrides.
+
+If the indexer is unavailable, Rulebook reads current workflows and on-chain Marketplace listings through RPC. Public run proofs can also use bundled records and chain receipts. With working RPCs and a wallet, you can edit or pause workflows, change weekly budgets, top up credits, and withdraw Vault funds. Indexed Activity, archive and restore, Marketplace descriptions and run counts, Rulewright, Bookkeeper, and Telegram still depend on backend services. [Outage verification](../README.md#verify-operation-without-the-backend)
+
 ## Archive and restore workflows
 
 Open a workflow and choose **Archive workflow**. If it is watching or still authorized, Rulebook first asks you to revoke spending on the Vault and disable watching on Reactive. Then sign a message to record the archive. If the pause is interrupted, choose **Finish archiving** from the workflow detail page. The archive is recorded after the pause transactions reach the confirmations required by the indexer.

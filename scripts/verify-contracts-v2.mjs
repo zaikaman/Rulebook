@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Verifies all deployed Workflow V2 contracts across Sourcify v2, Blockscout v2,
+ * Verifies all deployed Workflow V2 contracts on Sourcify v2
  * and (when ETHERSCAN_API_KEY is set) Etherscan V2.
  *
  * Discovers factories, validators, and implementations from `deployments/*.json`,
@@ -9,7 +9,7 @@
  * the smoke records.
  *
  * Usage:
- *   node scripts/verify-contracts-v2.mjs [--check] [--chains 1301,1597] [--only sourcify|blockscout|etherscan]
+ *   node scripts/verify-contracts-v2.mjs [--check] [--chains 1301,1597] [--only sourcify|etherscan]
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -34,7 +34,6 @@ const CHAIN_META = new Map([
       role: 'automation',
       rpcEnv: 'REACTIVE_MAINNET_RPC_URL',
       defaultRpc: 'https://mainnet-rpc.rnk.dev/',
-      blockscoutHost: null,
       etherscanSupported: false,
     },
   ],
@@ -45,7 +44,6 @@ const CHAIN_META = new Map([
       role: 'automation',
       rpcEnv: 'LASNA_RPC_URL',
       defaultRpc: 'https://lasna-rpc.rnk.dev/',
-      blockscoutHost: null,
       etherscanSupported: false,
     },
   ],
@@ -56,7 +54,6 @@ const CHAIN_META = new Map([
       role: 'funds',
       rpcEnv: 'UNICHAIN_MAINNET_RPC_URL',
       defaultRpc: 'https://mainnet.unichain.org',
-      blockscoutHost: 'unichain.blockscout.com',
       etherscanSupported: true,
     },
   ],
@@ -67,7 +64,6 @@ const CHAIN_META = new Map([
       role: 'funds',
       rpcEnv: 'BASE_MAINNET_RPC_URL',
       defaultRpc: 'https://mainnet.base.org',
-      blockscoutHost: 'base.blockscout.com',
       etherscanSupported: true,
     },
   ],
@@ -78,7 +74,6 @@ const CHAIN_META = new Map([
       role: 'funds',
       rpcEnv: 'UNICHAIN_RPC_URL',
       defaultRpc: 'https://sepolia.unichain.org',
-      blockscoutHost: 'unichain-sepolia.blockscout.com',
       etherscanSupported: true,
     },
   ],
@@ -89,7 +84,6 @@ const CHAIN_META = new Map([
       role: 'funds',
       rpcEnv: 'BASE_SEPOLIA_RPC_URL',
       defaultRpc: 'https://sepolia.base.org',
-      blockscoutHost: 'base-sepolia.blockscout.com',
       etherscanSupported: true,
     },
   ],
@@ -128,8 +122,8 @@ function parseArgs(argv) {
       chainsFilter = new Set(raw.split(',').map((s) => Number(s.trim())));
     } else if (arg === '--only') {
       const raw = argv[++i]?.trim();
-      if (!raw || !['sourcify', 'blockscout', 'etherscan'].includes(raw)) {
-        throw new Error('--only must be one of: sourcify, blockscout, etherscan');
+      if (!raw || !['sourcify', 'etherscan'].includes(raw)) {
+        throw new Error('--only must be one of: sourcify, etherscan');
       }
       onlyVerifier = raw;
     } else {
@@ -233,7 +227,6 @@ async function discoverContracts(chainsFilter) {
             address: entry.validator,
             identifier: IDENTIFIERS.validator,
             creationTxHash: txFor(entry.validator),
-            isProxy: false,
           },
           {
             chainId,
@@ -242,7 +235,6 @@ async function discoverContracts(chainsFilter) {
             address: feedbackModule,
             identifier: IDENTIFIERS.agentFeedback,
             creationTxHash: null,
-            isProxy: false,
           },
           {
             chainId,
@@ -251,7 +243,6 @@ async function discoverContracts(chainsFilter) {
             address: reactModule,
             identifier: IDENTIFIERS.agentReact,
             creationTxHash: txFor(reactModule),
-            isProxy: false,
           },
           {
             chainId,
@@ -260,7 +251,6 @@ async function discoverContracts(chainsFilter) {
             address: entry.implementation,
             identifier: IDENTIFIERS.agent,
             creationTxHash: txFor(entry.implementation),
-            isProxy: false,
           },
           {
             chainId,
@@ -269,7 +259,6 @@ async function discoverContracts(chainsFilter) {
             address: entry.address,
             identifier: IDENTIFIERS.agentFactory,
             creationTxHash: txFor(entry.address),
-            isProxy: false,
           },
         );
 
@@ -281,8 +270,6 @@ async function discoverContracts(chainsFilter) {
             address: smoke.agent,
             identifier: IDENTIFIERS.proxy,
             creationTxHash: null,
-            isProxy: true,
-            expectedImplName: 'WorkflowAgentV2',
           });
         }
       } else {
@@ -300,7 +287,6 @@ async function discoverContracts(chainsFilter) {
             address: entry.validator,
             identifier: IDENTIFIERS.validator,
             creationTxHash: txFor(entry.validator),
-            isProxy: false,
           },
           {
             chainId,
@@ -309,7 +295,6 @@ async function discoverContracts(chainsFilter) {
             address: settlementModule,
             identifier: IDENTIFIERS.vaultSettlement,
             creationTxHash: null,
-            isProxy: false,
           },
           {
             chainId,
@@ -318,7 +303,6 @@ async function discoverContracts(chainsFilter) {
             address: entry.implementation,
             identifier: IDENTIFIERS.vault,
             creationTxHash: txFor(entry.implementation),
-            isProxy: false,
           },
           {
             chainId,
@@ -327,7 +311,6 @@ async function discoverContracts(chainsFilter) {
             address: entry.address,
             identifier: IDENTIFIERS.vaultFactory,
             creationTxHash: txFor(entry.address),
-            isProxy: false,
           },
         );
 
@@ -340,8 +323,6 @@ async function discoverContracts(chainsFilter) {
             address: chainSmoke.vault,
             identifier: IDENTIFIERS.proxy,
             creationTxHash: null,
-            isProxy: true,
-            expectedImplName: 'WorkflowVaultV2',
           });
         }
       }
@@ -471,152 +452,6 @@ async function verifySourcify(target, compilerVersion) {
   return { ok: false, status: 'failed (poll-timeout)' };
 }
 
-async function checkBlockscout(target) {
-  const host = CHAIN_META.get(target.chainId)?.blockscoutHost;
-  if (!host) return { skipped: true, detail: 'unsupported' };
-  const url = `https://${host}/api/v2/smart-contracts/${target.address}`;
-  const { status, json } = await fetchJsonWithBackoff(url);
-  if (status === 403) {
-    return { blocked: true, verified: false, detail: 'blocked-cloudflare' };
-  }
-  if (status !== 200 || !json) {
-    return { verified: false, detail: `http-${status}` };
-  }
-  if (!json.is_verified) {
-    return { verified: false, detail: 'not-verified' };
-  }
-  if (target.isProxy) {
-    const hasExpectedImpl =
-      json.proxy_type === 'eip1967' &&
-      Array.isArray(json.implementations) &&
-      json.implementations.some((impl) => impl.name === target.expectedImplName);
-    return {
-      verified: true,
-      proxyResolved: hasExpectedImpl,
-      detail: hasExpectedImpl
-        ? `${json.name} -> ${target.expectedImplName}`
-        : `${json.name} (impl-unresolved)`,
-    };
-  }
-  return { verified: true, detail: json.name || 'verified' };
-}
-
-function submitBlockscoutViaForge(target, host) {
-  execFileSync(
-    FORGE,
-    [
-      'verify-contract',
-      '--root',
-      CONTRACTS_DIR,
-      '--chain',
-      String(target.chainId),
-      '--verifier',
-      'blockscout',
-      '--verifier-url',
-      `https://${host}/api`,
-      '--watch',
-      target.address,
-      target.identifier,
-    ],
-    { encoding: 'utf8', stdio: 'pipe', maxBuffer: 32 * 1024 * 1024 },
-  );
-}
-
-async function verifyBlockscout(target, compilerVersion) {
-  const host = CHAIN_META.get(target.chainId)?.blockscoutHost;
-  if (!host) return { ok: true, status: 'n/a' };
-
-  const existing = await checkBlockscout(target);
-  if (existing.blocked) {
-    return { ok: true, blocked: true, status: 'blocked-cloudflare' };
-  }
-  if (existing.verified && (!target.isProxy || existing.proxyResolved)) {
-    return { ok: true, status: `already-verified (${existing.detail})` };
-  }
-
-  if (!existing.verified) {
-    const stdJsonInput = getStandardJsonInput(target.identifier);
-    const shortName = target.identifier.split(':')[1];
-
-    const submitStandardInput = async (contractName) => {
-      let delayMs = 2000;
-      for (let attempt = 1; attempt <= 4; attempt++) {
-        const form = new FormData();
-        form.append('compiler_version', `v${compilerVersion}`);
-        form.append('contract_name', contractName);
-        form.append('license_type', 'mit');
-        form.append('autodetect_constructor_args', 'true');
-        form.append(
-          'files[0]',
-          new Blob([JSON.stringify(stdJsonInput)], { type: 'application/json' }),
-          'standard-input.json',
-        );
-
-        const res = await fetch(
-          `https://${host}/api/v2/smart-contracts/${target.address}/verification/via/standard-input`,
-          { method: 'POST', body: form, signal: AbortSignal.timeout(60_000) },
-        );
-        if ((res.status === 429 || res.status >= 500) && attempt < 4) {
-          await sleep(delayMs);
-          delayMs *= 2;
-          continue;
-        }
-        const text = await res.text();
-        return { status: res.status, text };
-      }
-      return { status: 429, text: 'Too many requests after retries' };
-    };
-
-    let submitRes = await submitStandardInput(shortName);
-    if (submitRes.status === 403) {
-      return { ok: true, blocked: true, status: 'blocked-cloudflare' };
-    }
-    if (submitRes.status >= 400) {
-      submitRes = await submitStandardInput(target.identifier);
-    }
-    if (submitRes.status >= 400) {
-      try {
-        submitBlockscoutViaForge(target, host);
-      } catch (err) {
-        return {
-          ok: false,
-          status: `failed (http-${submitRes.status}: ${submitRes.text.slice(0, 140)} | forge: ${String(err.message).slice(0, 100)})`,
-        };
-      }
-    }
-
-    const deadline = Date.now() + 120_000;
-    while (Date.now() < deadline) {
-      await sleep(3000);
-      const polled = await checkBlockscout(target);
-      if (polled.blocked) {
-        return { ok: true, blocked: true, status: 'blocked-cloudflare' };
-      }
-      if (polled.verified) {
-        if (target.isProxy && !polled.proxyResolved) {
-          return { ok: false, status: `verified-proxy-unresolved (${polled.detail})` };
-        }
-        return { ok: true, status: `verified (${polled.detail})` };
-      }
-    }
-    return { ok: false, status: 'failed (poll-timeout)' };
-  }
-
-  // Blockscout resolves proxy implementations asynchronously after implementation verification.
-  const deadline = Date.now() + 20_000;
-  while (Date.now() < deadline) {
-    await sleep(3000);
-    const polled = await checkBlockscout(target);
-    if (polled.blocked) {
-      return { ok: true, blocked: true, status: 'blocked-cloudflare' };
-    }
-    if (polled.verified && polled.proxyResolved) {
-      return { ok: true, status: `already-verified (${polled.detail})` };
-    }
-  }
-  return { ok: false, status: `proxy-unresolved (${existing.detail})` };
-}
-
 function verifyEtherscan(target, apiKey) {
   const meta = CHAIN_META.get(target.chainId);
   if (!meta?.etherscanSupported) return { ok: true, status: 'n/a' };
@@ -674,8 +509,7 @@ async function main() {
   }
 
   const runSourcify = !onlyVerifier || onlyVerifier === 'sourcify';
-  const runBlockscout = !onlyVerifier || onlyVerifier === 'blockscout';
-  const runEtherscan = !onlyVerifier || onlyVerifier === 'etherscan';
+  const runEtherscan = onlyVerifier === 'etherscan' || (!checkOnly && !onlyVerifier);
   const etherscanKey = process.env.ETHERSCAN_API_KEY?.trim() || '';
 
   console.log(
@@ -687,8 +521,9 @@ async function main() {
     Contract: t.label,
     Address: t.address,
     Sourcify: runSourcify ? 'pending' : 'skipped',
-    Blockscout: runBlockscout && CHAIN_META.get(t.chainId)?.blockscoutHost ? 'pending' : 'n/a',
-    Etherscan: runEtherscan && CHAIN_META.get(t.chainId)?.etherscanSupported ? 'pending' : 'n/a',
+    ...(runEtherscan && {
+      Etherscan: CHAIN_META.get(t.chainId)?.etherscanSupported ? 'pending' : 'n/a',
+    }),
   }));
 
   let hasFailure = false;
@@ -700,24 +535,13 @@ async function main() {
         rows[idx].Sourcify = s.verified ? `PASS (${s.detail})` : `FAIL (${s.detail})`;
         if (!s.verified) hasFailure = true;
       }
-      if (runBlockscout && CHAIN_META.get(target.chainId)?.blockscoutHost) {
-        const b = await checkBlockscout(target);
-        if (b.blocked) {
-          rows[idx].Blockscout = 'BLOCKED (Cloudflare 403)';
-        } else if (b.verified && (!target.isProxy || b.proxyResolved)) {
-          rows[idx].Blockscout = `PASS (${b.detail})`;
-        } else {
-          rows[idx].Blockscout = `FAIL (${b.detail})`;
-          hasFailure = true;
-        }
-      }
       if (runEtherscan && CHAIN_META.get(target.chainId)?.etherscanSupported) {
         rows[idx].Etherscan = etherscanKey ? 'not-checked-in-read-mode' : 'skipped (no key)';
       }
     });
   } else {
     if (runSourcify) {
-      console.log('\n[1/3] Verifying on Sourcify v2...');
+      console.log('\nVerifying on Sourcify v2...');
       await runWithConcurrency(targets, 2, async (target, idx) => {
         const res = await verifySourcify(target, compilerVersion);
         rows[idx].Sourcify = res.status;
@@ -728,34 +552,8 @@ async function main() {
       });
     }
 
-    if (runBlockscout) {
-      console.log('\n[2/3] Verifying on Blockscout v2...');
-      // Group by chain and process sequentially within each chain so implementations
-      // verify before their ERC1967Proxy targets.
-      const byChain = new Map();
-      targets.forEach((target, idx) => {
-        if (!CHAIN_META.get(target.chainId)?.blockscoutHost) return;
-        const list = byChain.get(target.chainId) ?? [];
-        list.push({ target, idx });
-        byChain.set(target.chainId, list);
-      });
-
-      await Promise.all(
-        [...byChain.values()].map(async (chainItems) => {
-          for (const { target, idx } of chainItems) {
-            const res = await verifyBlockscout(target, compilerVersion);
-            rows[idx].Blockscout = res.status;
-            if (!res.ok) hasFailure = true;
-            console.log(
-              `  Blockscout [${target.chainId}] ${target.label} (${target.address}): ${res.status}`,
-            );
-          }
-        }),
-      );
-    }
-
     if (runEtherscan) {
-      console.log('\n[3/3] Etherscan V2 verification...');
+      console.log('\nEtherscan V2 verification...');
       if (!etherscanKey) {
         console.log(
           '  Skipped Etherscan V2 (ETHERSCAN_API_KEY is not set). To run later:\n  ETHERSCAN_API_KEY=<key> npm run verify:contracts -- --only etherscan',

@@ -21,10 +21,12 @@ source, and redeploy from the commit when reproducible evidence is required.
 
 The backend, frontend, and release job use separate Testnet and Mainnet deployment records.
 
-- **Testnet** covers Reactive Lasna, Unichain Sepolia, and Base Sepolia. [Factories](./workflows-v2.json) · [Smoke receipts](./workflows-v2-smoke.json)
+- **Testnet** covers Reactive Lasna, Unichain Sepolia, and Base Sepolia. [Factories](./workflows-v2.json) · [Smoke receipts](./workflows-v2-smoke.json) · [Published run proofs](./workflows-v2-testnet-proofs.json)
 - **Mainnet** covers Reactive Mainnet, Unichain, and Base. [Factories](./workflows-v2-mainnet.json) · [Smoke receipts](./workflows-v2-mainnet-smoke.json) · [Published run proofs](./workflows-v2-mainnet-proofs.json)
 
 CI checks both factory records against compiled artifacts and requires the Base factory in each environment. The deployment job also checks the live contracts. Use `npm run verify:evidence` to recheck the recorded Mainnet and Testnet runs through public RPCs.
+
+Run `npm run check:verified` to recheck deployed source matches on Sourcify. This check requires no API key. [Contract verification helper](../scripts/verify-contracts-v2.mjs)
 
 The November 28 Testnet smoke runner exited with code `1`. The published evidence was reconciled from the on-chain receipts. The exit code records the runner process, and the receipt status records each transaction outcome.
 

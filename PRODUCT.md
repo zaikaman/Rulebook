@@ -24,6 +24,7 @@ Each workflow maps to an on-chain program signed by the user. A wallet-owned Age
 - Within each environment, the same wallet configures the Agent on Reactive and authorizes settlement on its Vaults. A supported trigger can watch an origin chain separately from the settlement chain.
 - Account setup resumes seamlessly when one contract already exists. Account and Vault views display watching credit, execution credit, and vault principal separately.
 - Execution proof tracks the origin event, Reactive evaluation, and destination settlement transaction. Public proofs can be shared and inspected without connecting a wallet.
+- During an API outage, the workspace can read on-chain workflows and Marketplace listings through RPC and continue wallet-authorized actions. [Network endpoints and outage behavior](docs/workflows.md#network-endpoints-and-backend-outages)
 - Optional Telegram notifications deliver funding alerts, failure notices, inactivity warnings, and workflow updates directly to the user.
 
 ## Capabilities and Constraints
@@ -43,7 +44,7 @@ Use the name Rulebook. Existing product copy uses concrete examples and names th
 
 ## Evidence on Hand
 
-The submission includes thirteen receipt trails from current deployments. The featured mainnet sweep and six mainnet release runs are recorded alongside six testnet runs. The release runs cover both payout branches and scheduled buys on Unichain and Base. [Submission evidence](docs/submission-evidence.md)
+The submission includes 23 receipt trails from current deployments. Mainnet evidence covers three daily buys from one authorization, six scripted sweeps including a weekly-cap skip, and seven earlier runs. Testnet evidence covers six smoke runs and a queued payment that later settled. [Submission evidence](docs/submission-evidence.md)
 
 ## Product Principles
 
