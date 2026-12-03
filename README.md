@@ -8,7 +8,7 @@ Build personal, wallet-authorized automations on a visual canvas without writing
 
 **Reactive Omni Buildathon · Set It and Forget It · November 5–December 5, 2026**
 
-[Inspect live demo](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet) · [Watch the Buildathon demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) · [Follow the judge walkthrough](#judge-walkthrough) · [Deployed contracts](#deployed-contracts)
+[Inspect live mainnet proof](https://rulebook-chi.vercel.app/runs/0x21d895e1594fb9e968a1ea4cd35119deeb3099a5f784d152d82adadf0aa3c9da?network=mainnet) · [Watch the Buildathon demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) · [Follow the judge walkthrough](#judge-walkthrough) · [Deployed contracts](#deployed-contracts)
 
 [![CI](https://github.com/zaikaman/Rulebook/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zaikaman/Rulebook/actions/workflows/ci.yml)
 
@@ -16,13 +16,34 @@ Build personal, wallet-authorized automations on a visual canvas without writing
 
 ## Mainnet proof
 
-A separate payer sent **1.20 USDC** to a Rulebook Vault on Unichain Mainnet. Reactive Omni picked up the transfer, and the Vault automatically sent **0.20 USDC** to the configured savings recipient.
+### One scheduled buy workflow, three UTC dates
 
-[Incoming payment on Unichain](https://uniscan.xyz/tx/0x3ef8d3f6b9f857b349e655b2e615a286658b33ec8820ea6a49f2b10ad49ec838) → [Agent dispatch on Reactive Mainnet](https://reactscan.net/tx/0xbedbe8c898b1bf4a824eb39b32e3f390ebbcb0f1b237b025e08464b13dc156c5) → [Vault callback and payout on Unichain](https://uniscan.xyz/tx/0x63737868a22d14643c94953666ad2bf90f3d4b25594f231f9814c57c52a02bc7)
+A daily scheduled buy was enabled once in the hosted Rulebook builder. From December 1 to 3, the same workflow and authorization epoch settled three swaps of 0.10 USDC on Unichain Mainnet. Reactive Mainnet supplied the on-chain `Cron100` ticks. The owner sent no payments to trigger the buys.
 
-Match the origin transaction and log index to the Agent's `Dispatched` event, then match its run ID to the Vault's confirmed `Outcome`. The USDC `Transfer` in the callback receipt records the payout. Run ID `0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca`. [Deployed Agent](https://reactscan.net/address/0x68F69958dadd623D451aa7F0E3039a212Da3f275) · [Deployed Vault](https://uniscan.xyz/address/0xbb09d647Ebc2BC104E6E550122C489C4531a7bF0) · [Full evidence record](docs/submission-evidence.md#mainnet-income-sweep)
+| Settlement (UTC)    | USDC spent | WETH received        | Reactive trigger                                                                                       | Reactive dispatch                                                                                       | Unichain callback                                                                                       | Public proof                                                                                                                    |
+| ------------------- | ---------- | -------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-01 06:07:43 | 0.10       | 0.000058687653944566 | [Cron100](https://reactscan.net/tx/0x8801e1c3fb52369a3cb9bb744cabb87abd0ff56b2d252b12f88f8464d8c5c1ef) | [Dispatch](https://reactscan.net/tx/0x412401faf1da665512fd02391aed373c4d328afcff0f50aa6447278e27ca5980) | [Settlement](https://uniscan.xyz/tx/0xf211afba28d58fb7143e8e4cd23a616c9b46efb62d6f0630496371d0dd2d5974) | [Open](https://rulebook-chi.vercel.app/runs/0x7d164989164542ae58d3419ae5385906595dccf41cfb5c52d9a9073f3aa59348?network=mainnet) |
+| 2026-12-02 06:07:51 | 0.10       | 0.000059697031437938 | [Cron100](https://reactscan.net/tx/0x0fc8f01daa0d0d0f2eec55eb7ffd3e4d4eefaf4bac0dd539bfd299012ae223f2) | [Dispatch](https://reactscan.net/tx/0x0a40db341278ab43b2f2f7ac0ace2ca7bc472ccf7adaa917c0de5f7ab2fceecb) | [Settlement](https://uniscan.xyz/tx/0xb7992911fa044403f42adf8849e3ca59d2457bbe2edde58e3e7d7f40d2c39efb) | [Open](https://rulebook-chi.vercel.app/runs/0x5684c78a70142e45ca3c66ef7d30a54dccc641a7ce25e39977187357ab95d0fc?network=mainnet) |
+| 2026-12-03 06:07:19 | 0.10       | 0.000062993050327277 | [Cron100](https://reactscan.net/tx/0x0abd8a17f7ec5eeef57436428fc74b4baef5ca77f898586a5df65df6cca4bc72) | [Dispatch](https://reactscan.net/tx/0x63967039895d3259d8f1a78703bab969b5563446d94a545b01c75cbc06b5f254) | [Settlement](https://uniscan.xyz/tx/0x63083acb2990837eac29ff2914d57355d464c8ae6ea1cb265d294c4e24d1a129) | [Open](https://rulebook-chi.vercel.app/runs/0x21d895e1594fb9e968a1ea4cd35119deeb3099a5f784d152d82adadf0aa3c9da?network=mainnet) |
 
-Run `npm run verify:evidence` after `npm ci` to recheck the seven published Mainnet runs and six recorded Testnet runs through public RPCs without a wallet or API key. [Receipt verifier](#verify-the-mainnet-and-testnet-receipts)
+[Workflow and receipt verification](docs/submission-evidence.md#scheduled-buys-from-one-mainnet-authorization)
+
+### Six scripted income sweeps
+
+A separate payer wallet sent the six scripted test payments. Once each payment landed, Reactive Mainnet detected it and called the Unichain Vault. Five callbacks paid the configured recipient. The sixth recorded a weekly-cap skip and made no payout. The Vault still received that run’s incoming payment.
+
+| Payment (UTC)       | What it proves           | Amount (USDC)        | Outcome     | Unichain origin                                                                                      | Reactive dispatch                                                                                       | Unichain callback                                                                                     |
+| ------------------- | ------------------------ | -------------------- | ----------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 2026-11-29 09:09:12 | Payment-triggered payout | 0.10 in / 0.025 paid | `CONFIRMED` | [Payment](https://uniscan.xyz/tx/0xb27d55bc14e47591766d26961dd16afc71f61af8a456d48a844a9633d2b7c78e) | [Dispatch](https://reactscan.net/tx/0xa484aa965f571154cec726bcb466c41c998adf4985619d62a725689124f755e8) | [Callback](https://uniscan.xyz/tx/0x950ba844b9a4accb75b8761a262d3b6ca844630e888796e03390ccbe73103211) |
+| 2026-11-29 09:10:20 | Payment-triggered payout | 0.12 in / 0.030 paid | `CONFIRMED` | [Payment](https://uniscan.xyz/tx/0x95e5c42ab24047a7cf8cb4c4d39f29f74f3b8119edd7419743f009137619a74d) | [Dispatch](https://reactscan.net/tx/0xbc4a110bed7cd2fdf32294a9740ed39fb607adf7420448990372abac84962022) | [Callback](https://uniscan.xyz/tx/0x14e67253b336ac638fc1d7140302ea4c8eeeb9a479f80640937100a21d3ae015) |
+| 2026-12-01 05:03:00 | Payment-triggered payout | 0.14 in / 0.035 paid | `CONFIRMED` | [Payment](https://uniscan.xyz/tx/0x157c78c238d1ca8c995d3bbae70c0c0eeffd5694d1dec6f9a31207ff079cbd03) | [Dispatch](https://reactscan.net/tx/0x2555fd61107b182ea5dce149c555046218e6d0cec0a3826d76571f2244b8bc24) | [Callback](https://uniscan.xyz/tx/0xd600a7db0924c1fc07de0b6d562ae7c1a10800332e91e9c62a0d565d5529cfe5) |
+| 2026-12-01 05:03:43 | Payment-triggered payout | 0.16 in / 0.040 paid | `CONFIRMED` | [Payment](https://uniscan.xyz/tx/0x0cc21bbbda14bc53435ef984f470973e76264f58cd8ecdaa8b3d20526ab97dcb) | [Dispatch](https://reactscan.net/tx/0xc7825905e6827a205b5c2df8e0bae6b333a4223cd642297715d8ef1176577dd8) | [Callback](https://uniscan.xyz/tx/0xb118f1bbbea769333107eb40be5a351beea3ccadb4d99e7f3a8e3c1897f907c7) |
+| 2026-12-02 05:05:56 | Payment-triggered payout | 0.18 in / 0.045 paid | `CONFIRMED` | [Payment](https://uniscan.xyz/tx/0xd8bc27835aee1875eb7abe533759a5b80d8b9b7eae945121a8a716812c384278) | [Dispatch](https://reactscan.net/tx/0xf9f033d4ce534d16663f090a9900fbed2740a16c7d0edcc0e29127b047474bbb) | [Callback](https://uniscan.xyz/tx/0x5ea76d91bf602622d6c2414a65558ad8333fc1a118d10acb684763fb6c5602a6) |
+| 2026-12-02 05:06:41 | Weekly cap enforced      | 0.11 in / 0 paid     | `SKIPPED`   | [Payment](https://uniscan.xyz/tx/0x9e9b658c407cde5f73bdd269b786f5cd5a136f929760672d391b22682dbb2a33) | [Dispatch](https://reactscan.net/tx/0x943cfddf6489f4e3e1cbb9cda1e9fc0fc597dbe722dd8181465d6d67de347339) | [Callback](https://uniscan.xyz/tx/0x611ce6a6a9310ed54cc048b86eb965087404c21c3371dfe473f370752c822efd) |
+
+The scripted runs used **0.81 USDC in trigger payments** and paid out **0.175 USDC**. The batch journal recorded approximately **$0.881 gross through December 2 at 05:07 UTC**, including the trigger payments, scripted wallet gas, and fees drawn from the shared execution credits. Scripted wallet gas and shared Reactive execution fees totaled **15.586 REACT** by that checkpoint. The **0.30 USDC swapped for WETH** in the scheduled-buy proof is separate from the trigger payments.
+
+[Full receipt index](docs/submission-evidence.md) · [Verify all 23 runs through RPC](#verify-the-mainnet-and-testnet-receipts)
 
 ## Core workflows run without Rulebook’s backend
 
@@ -32,7 +53,7 @@ The backend provides indexed Activity, cloud archive tags, Marketplace descripti
 
 ## Judge walkthrough
 
-Start with the confirmed **1.20 USDC → 0.20 USDC** income sweep on Unichain Mainnet. From the proof, follow **Try the income sweep** to open the Testnet recipe or **See the second branch on Testnet** to compare the smaller payout. You can inspect receipts and try the simulator without a wallet. [Inspect live demo](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet) · [Video walkthrough](docs/demo/README.md)
+Start with the [three scheduled Mainnet buys](#one-scheduled-buy-workflow-three-utc-dates). Then open the **1.20 USDC → 0.20 USDC** income sweep on Unichain Mainnet to try the same recipe yourself. From the proof, follow **Try the income sweep** to open the Testnet recipe or **See the second branch on Testnet** to compare the smaller payout. You can inspect receipts and try the simulator without a wallet. [Inspect live demo](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet) · [Video walkthrough](docs/demo/README.md)
 
 1. Choose **New workflow → Income sweep** on **Unichain Sepolia**. Set the minimum payment to **1 USDC** and the payout to **0.20 USDC**. Set the smaller payment threshold to **0.25 USDC** and its payout to **0.05 USDC**. Enter a recipient address you control and choose **Open in builder**. [Testnet builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet)
 2. Open **Test** in the builder inspector. Try **1.20 USDC** to see the **0.20 USDC** payout, **0.60 USDC** to see the **0.05 USDC** payout, and **0.10 USDC** to see no dispatch. Watch the canvas highlight the path for each payment. [Simulator](#test-this-workflow)
@@ -114,7 +135,8 @@ When demo mode is configured, choose **Inspect demo account** on the testnet wor
 
 | Behavior                                       | Evidence type and environment                          | Observed or asserted outcome                                                                                                                                                                                          |
 | ---------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Income sweep from a separate payer             | Live · Unichain Mainnet and Reactive Mainnet           | 1.20 USDC in, 0.20 USDC paid to the configured recipient. [Featured receipts](#mainnet-proof)                                                                                                                         |
+| Daily scheduled buys                           | Live · Reactive Mainnet to Unichain Mainnet            | One authorization settled three 0.10 USDC buys on three UTC dates. [Scheduled receipts](#one-scheduled-buy-workflow-three-utc-dates)                                                                                  |
+| Scripted payment sweeps and weekly cap         | Live · Unichain and Reactive Mainnet                   | Five payouts and one weekly-cap skip with zero payout. [Scripted receipts](#six-scripted-income-sweeps)                                                                                                               |
 | Both sweep branches and scheduled buys         | Live · Unichain and Base Mainnet with Reactive Mainnet | Six release runs cover both payout branches and a scheduled USDC-to-WETH buy on each settlement network. [Release receipts](docs/submission-evidence.md#mainnet-release-receipt-trails)                               |
 | Smaller sweep branch                           | Live · Unichain Sepolia and Lasna                      | A 0.60 test USDC payment followed the smaller branch and paid 0.05 test USDC. [Public proof](https://rulebook-chi.vercel.app/runs/0xfa496fb75cc35521f8bdc9baf81a48ec3553d8a2c60202d889fea014d603f0de?network=testnet) |
 | Scheduled buy                                  | Live · Lasna to Base Sepolia                           | A cron tick triggered a swap that spent 0.20 test USDC and received WETH. [Public proof](https://rulebook-chi.vercel.app/runs/0xc2bd27dd53053da6eb65c0379216aa06dc5c9e5332db294a73fc715a10c11477?network=testnet)     |
@@ -122,7 +144,7 @@ When demo mode is configured, choose **Inspect demo account** on the testnet wor
 | Budget rejection, retry, and replay protection | Automated · Foundry integration test                   | A skipped payment can settle after the limit rises. Replaying its callbacks produces no extra payout. [Recovery case](#recovery-case-weekly-budget-race)                                                              |
 | Branches and an amount-filtered transfer       | Local preview · Builder simulator                      | The selected canvas path and expected action change with the sample input. [Simulator](#test-this-workflow) · [Browser coverage](frontend/e2e/workflow-simulator-v2.spec.ts)                                          |
 
-The evidence archive contains **14 recorded receipt trails** across mainnet and testnet (7 mainnet runs, 6 testnet smoke runs, and 1 queued-and-settled testnet recovery). [Full receipt index](docs/submission-evidence.md)
+The evidence archive contains **23 recorded receipt trails** across mainnet and testnet (16 mainnet runs, 6 testnet smoke runs, and 1 queued-and-settled testnet recovery). [Full receipt index](docs/submission-evidence.md)
 
 ## How Reactive Omni fits
 
@@ -263,7 +285,7 @@ After installing dependencies with `npm ci`, run this from the repository root.
 npm run verify:evidence
 ```
 
-The verifier matches Agent dispatches and Vault outcomes to the recorded runs on Mainnet and Testnet. It checks the exact USDC transfer that triggered each sweep and the USDC payout to the configured recipient. For scheduled buys, it matches the input USDC and output WETH transfers to the Vault’s recorded step. The command needs no wallet or API key and sends no transactions. [Mainnet record](deployments/workflows-v2-mainnet-smoke.json) · [Testnet record](deployments/workflows-v2-smoke.json) · [Verifier source](scripts/verify-evidence.mjs)
+The command checks all 23 documented runs through public RPCs. It verifies payment amounts and recipients, scheduled ticks and swap amounts, the weekly-cap skip with zero payout, and the queued Testnet recovery. It links each origin log to the Agent dispatch and each dispatch to the matching Vault outcome. No wallet or API key is needed. [Dated evidence record](docs/receipt-evidence.json) · [Release records](deployments/) · [Verifier source](scripts/verify-evidence.mjs)
 
 ### Verify the mainnet payout through public RPC
 
