@@ -6,16 +6,15 @@ Rulebook is a visual builder for wallet-authorized on-chain automations. Choose 
 
 **Reactive Omni Buildathon · Set It and Forget It · November 5–December 5, 2026**
 
-[Open Rulebook](https://rulebook-chi.vercel.app/) · [Watch the 2:48 captioned demo](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) · [Inspect a live Mainnet run](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet) · [Source repository](https://github.com/zaikaman/Rulebook)
+[See the Mainnet payout](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet) · [Try the income sweep](https://rulebook-chi.vercel.app/workflows/preview/income-sweep?network=testnet) · [Watch the 2:48 captioned demo](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) · [Source repository](https://github.com/zaikaman/Rulebook)
 
-## Try it without a wallet
+## Judge walkthrough
 
-1. Open the [Mainnet income sweep proof](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet). A separate wallet sent **1.20 USDC** to a Unichain Vault, and the Vault paid **0.20 USDC** to the configured recipient. Open the origin, Reactive dispatch, and settlement receipts from the proof.
-2. Choose **Try the income sweep** to open the Testnet recipe. Select **Unichain Sepolia**. Set a **1 USDC** minimum and a **0.20 USDC** payout, plus a **0.25 USDC** smaller threshold and a **0.05 USDC** smaller payout. Enter a recipient address you control and choose **Open in builder**. [Open the Testnet recipe](https://rulebook-chi.vercel.app/workflows/new?recipe=income-sweep&network=testnet)
-3. Open **Test** in the builder inspector. Try **1.20 USDC** for the larger payout, **0.60 USDC** for the smaller payout, and **0.10 USDC** for no dispatch. The canvas highlights the evaluated path. The preview runs locally and sends no transaction. [Compare the live smaller branch on Testnet](https://rulebook-chi.vercel.app/runs/0xfa496fb75cc35521f8bdc9baf81a48ec3553d8a2c60202d889fea014d603f0de?network=testnet)
-4. Set a **1 USDC** weekly budget in **Workflow settings**, then open **Review workflow**. Check the recipient, settlement network, **0.20 USDC** per-run cap, and weekly budget. [Approval review screenshot](https://github.com/zaikaman/Rulebook/blob/main/docs/demo/stills/approval-review.webp)
+1. **See the real payout.** A separate wallet sent **1.20 USDC** to a Unichain Mainnet Vault. Reactive detected the payment, and the Vault sent **0.20 USDC** to savings. Follow the origin, Reactive dispatch, and settlement receipts. [Open Mainnet proof](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet)
+2. **Try the three paths.** Choose **Try the income sweep**. The prefilled Testnet simulator opens immediately. Choose **Large**, **Middle**, and **Small** to see **0.20 USDC**, **0.05 USDC**, and **no dispatch**. The canvas highlights the path. No wallet or transactions required. [Open simulator](https://rulebook-chi.vercel.app/workflows/preview/income-sweep?network=testnet)
+3. **Inspect the approval review.** Choose **Review workflow** to check the recipient, Unichain Sepolia settlement, **0.20 USDC** per-run cap, and **1 USDC** weekly budget. [Open program review](https://rulebook-chi.vercel.app/workflows/preview/income-sweep?review=1&network=testnet)
 
-To activate the recipe, connect a wallet, fund your Testnet Agent and Vault, authorize the Vault on Unichain Sepolia, then enable watching on Reactive Lasna. The funding guide walks through sending the first payment from a separate wallet, inspecting its proof, and pausing the workflow afterward. [Run your first income sweep](https://github.com/zaikaman/Rulebook/blob/main/docs/workflows.md#run-your-first-income-sweep)
+To activate your own sweep with a recipient you control, follow the Testnet funding and authorization guide. [Run your first income sweep](https://github.com/zaikaman/Rulebook/blob/main/docs/workflows.md#run-your-first-income-sweep)
 
 ![Rulebook income sweep canvas with two amount-based payout branches](https://raw.githubusercontent.com/zaikaman/Rulebook/main/docs/demo/stills/income-sweep-canvas.webp)
 
@@ -111,13 +110,13 @@ npm run check:verified
 
 The receipt verifier checks **95 receipt checks** across the 23 documented runs, including schedule ticks, swap amounts, payout recipients, the weekly-cap skip, and the queued recovery. Follow an origin log to `Dispatched`, match the run ID to the Vault’s `Outcome`, and inspect the settlement token transfers. [Receipt verifier source](https://github.com/zaikaman/Rulebook/blob/main/scripts/verify-evidence.mjs) · [Trace a receipt through the code](https://github.com/zaikaman/Rulebook/blob/main/docs/submission-evidence.md#trace-a-receipt-through-the-code)
 
-The standard suites passed **690 test cases** in local verification. The total uses Foundry’s reported results, which count the six invariant checks as one campaign, and excludes the opt-in Mainnet fork suite. The December 3, 2026 CI run measured **96.8% line coverage** and **85.1% branch coverage** for Solidity. [CI run](https://github.com/zaikaman/Rulebook/actions/runs/47049607890)
+The standard suites passed **692 test cases** in local verification. The total uses Foundry’s reported results, which count the six invariant checks as one campaign, and excludes the opt-in Mainnet fork suite. The full local run measured **96.8% line coverage** and **85.1% branch coverage** for Solidity. [CI workflow](https://github.com/zaikaman/Rulebook/actions/workflows/ci.yml)
 
 | Suite      | Cases | Coverage                                                                                 |
 | ---------- | ----: | ---------------------------------------------------------------------------------------- |
 | Foundry    |   196 | Authorization, dispatch, settlement, weekly budgets, and replay protection               |
 | Vitest     |   402 | 65 shared, 171 backend, and 166 frontend cases                                           |
-| Playwright |    92 | Chromium onboarding, building, simulation, accessibility, proof, and API outage behavior |
+| Playwright |    94 | Chromium onboarding, building, simulation, accessibility, proof, and API outage behavior |
 
 Install Chromium with `npx playwright install chromium` and run `npm run verify` for the full suite. The repository README also covers frontend-only and full-stack development. [Local setup](https://github.com/zaikaman/Rulebook#run-locally) · [Verification guide](https://github.com/zaikaman/Rulebook#verification)
 

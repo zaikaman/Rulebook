@@ -12,4 +12,4 @@ The **2:48** video follows a separate Testnet run from wallet setup through its 
 - **1:46 · Review and activate.** Check the recipient and the 0.20 USDC per-run cap. Authorize the Vault on Unichain Sepolia, then enable watching on Reactive Lasna. [Watch approval](https://www.youtube.com/watch?v=nt2Qpk1_H1Q&t=106s)
 - **2:02 · Send a payment and inspect the proof.** Send 1.20 test USDC from another wallet. Follow the payment and Reactive dispatch from Activity, then open the settlement receipt to see the 0.20 USDC payout. [Watch the live payout](https://www.youtube.com/watch?v=nt2Qpk1_H1Q&t=122s)
 
-[Try the income sweep](https://rulebook-chi.vercel.app/workflows/new?recipe=income-sweep&network=testnet) · [Run your own income sweep](../workflows.md#run-your-first-income-sweep) · [Trace a receipt through the code](../submission-evidence.md#trace-a-receipt-through-the-code)
+[Try the income sweep](https://rulebook-chi.vercel.app/workflows/preview/income-sweep?network=testnet) · [Run your own income sweep](../workflows.md#run-your-first-income-sweep) · [Trace a receipt through the code](../submission-evidence.md#trace-a-receipt-through-the-code)

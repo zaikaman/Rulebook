@@ -13,6 +13,7 @@ import { WalletControl } from './WalletControl.js';
 
 function pageLabel(pathname: string): string {
   if (pathname === appRoutes.newWorkflow) return 'New workflow';
+  if (pathname === appRoutes.incomeSweepPreview) return 'Income sweep preview';
   if (/^\/workflows\/[^/]+\/edit$/.test(pathname)) return 'Edit workflow';
   if (/^\/workflows\/[^/]+$/.test(pathname)) return 'Workflow';
   if (pathname === appRoutes.workflows) return 'Workflows';

@@ -48,6 +48,7 @@ import {
   Button,
   Callout,
   FactList,
+  LinkButton,
   Panel,
   PanelBody,
   PanelHeader,
@@ -598,36 +599,13 @@ function ProofDetails({ run }: { run: RunProof }) {
           </span>
         </header>
 
-        <div className="rb-panel-body">
+        <PanelBody>
           {run.reason && (
             <div className="rb-proof-reason">
               <HugeiconsIcon icon={InformationCircleIcon} size={15} aria-hidden="true" />
               <p>{run.reason}</p>
             </div>
           )}
-          <dl className="rb-spec-facts">
-            <div>
-              <dt>Path</dt>
-              <dd>{run.path !== null ? `Path ${run.path + 1}` : 'No action path'}</dd>
-            </div>
-            <div>
-              <dt>Origin network</dt>
-              <dd>
-                {run.originChain > 0 ? (
-                  <NetworkBadge chainId={run.originChain} />
-                ) : (
-                  'Internal schedule'
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>Settlement network</dt>
-              <dd>
-                <NetworkBadge chainId={run.chain} />
-              </dd>
-            </div>
-          </dl>
-
           {payout && (payout.incomingAmount !== undefined || payout.payouts.length > 0) && (
             <FactList
               items={[
@@ -650,6 +628,40 @@ function ProofDetails({ run }: { run: RunProof }) {
               ]}
             />
           )}
+          {featured && (
+            <Toolbar>
+              <LinkButton
+                variant="primary"
+                to={withNetworkQuery(appRoutes.incomeSweepPreview, 'testnet', true)}
+              >
+                Try the income sweep
+              </LinkButton>
+              <Link
+                className="app-link"
+                to={withNetworkQuery(`${appRoutes.runs}/${smallerIncomeSweepRun}`, 'testnet', true)}
+              >
+                See the second branch on Testnet
+              </Link>
+            </Toolbar>
+          )}
+          <FactList
+            items={[
+              {
+                term: 'Path',
+                value: run.path !== null ? `Path ${run.path + 1}` : 'No action path',
+              },
+              {
+                term: 'Origin network',
+                value:
+                  run.originChain > 0 ? (
+                    <NetworkBadge chainId={run.originChain} />
+                  ) : (
+                    'Internal schedule'
+                  ),
+              },
+              { term: 'Settlement network', value: <NetworkBadge chainId={run.chain} /> },
+            ]}
+          />
 
           <div className="rb-proof-identifiers">
             <div className="rb-proof-identifier">
@@ -667,33 +679,13 @@ function ProofDetails({ run }: { run: RunProof }) {
               </div>
             </div>
           </div>
-        </div>
+        </PanelBody>
 
         <footer className="rb-proof-summary-foot">
           <div className="rb-proof-share">
             <CopyButton label="proof link" value={proofUrl} />
             <span>Share proof link</span>
           </div>
-          {featured && (
-            <Toolbar>
-              <Link
-                className="app-button app-button--primary"
-                to={withNetworkQuery(
-                  `${appRoutes.newWorkflow}?recipe=income-sweep`,
-                  'testnet',
-                  true,
-                )}
-              >
-                Try the income sweep
-              </Link>
-              <Link
-                className="app-link"
-                to={withNetworkQuery(`${appRoutes.runs}/${smallerIncomeSweepRun}`, 'testnet', true)}
-              >
-                See the second branch on Testnet
-              </Link>
-            </Toolbar>
-          )}
           {!run.fromFallback && activityAvailable.data && !activityAvailable.isError && (
             <Link className="app-link" to={activityPath}>
               {demo ? 'Open in demo Activity' : 'Open run in Activity'}

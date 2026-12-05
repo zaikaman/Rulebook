@@ -8,11 +8,21 @@ Build personal, wallet-authorized automations on a visual canvas without writing
 
 **Reactive Omni Buildathon · Set It and Forget It · November 5–December 5, 2026**
 
-[Inspect live mainnet proof](https://rulebook-chi.vercel.app/runs/0x21d895e1594fb9e968a1ea4cd35119deeb3099a5f784d152d82adadf0aa3c9da?network=mainnet) · [Watch the Buildathon demo on YouTube](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) · [Follow the judge walkthrough](#judge-walkthrough) · [Deployed contracts](#deployed-contracts)
+[See the Mainnet payout](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet) · [Try the income sweep](https://rulebook-chi.vercel.app/workflows/preview/income-sweep?network=testnet) · [Watch the 2:48 captioned demo](https://www.youtube.com/watch?v=nt2Qpk1_H1Q) · [Deployed contracts](#deployed-contracts)
 
 [![CI](https://github.com/zaikaman/Rulebook/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zaikaman/Rulebook/actions/workflows/ci.yml)
 
 </div>
+
+## Judge walkthrough
+
+1. **See the real payout.** A separate wallet sent **1.20 USDC** to a Unichain Mainnet Vault. Reactive detected the payment, and the Vault sent **0.20 USDC** to savings. Follow the origin, Reactive dispatch, and settlement receipts. [Open Mainnet proof](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet)
+2. **Try the three paths.** Choose **Try the income sweep**. The prefilled Testnet simulator opens immediately. Choose **Large**, **Middle**, and **Small** to see **0.20 USDC**, **0.05 USDC**, and **no dispatch**. The canvas highlights the path. No wallet or transactions required. [Open simulator](https://rulebook-chi.vercel.app/workflows/preview/income-sweep?network=testnet)
+3. **Inspect the approval review.** Choose **Review workflow** to check the recipient, Unichain Sepolia settlement, **0.20 USDC** per-run cap, and **1 USDC** weekly budget. [Open program review](https://rulebook-chi.vercel.app/workflows/preview/income-sweep?review=1&network=testnet)
+
+To activate your own sweep with a recipient you control, follow the Testnet funding and authorization guide. [Run your first income sweep](docs/workflows.md#run-your-first-income-sweep)
+
+<p align="center"><img src="docs/demo/stills/income-sweep-canvas.webp" alt="Rulebook income sweep canvas showing amount-based branches for a Vault payment." width="100%"></p>
 
 ## Mainnet proof
 
@@ -50,18 +60,6 @@ The scripted runs used **0.81 USDC in trigger payments** and paid out **0.175 US
 When the API is unreachable, the browser reads your Agent and Vault directly over public RPCs. You can open and edit workflows, pause them, update weekly budgets, top up credits, and withdraw Vault funds. You can also copy a published Marketplace workflow and open a public run proof from bundled records or chain receipts. [Reproduce the outage test](#verify-operation-without-the-backend)
 
 The backend provides indexed Activity, cloud archive tags, Marketplace descriptions and run counts, Rulewright, Bookkeeper, and Telegram notifications. During an outage, those features are unavailable. In **Network endpoints**, you can select a different HTTPS RPC or connect a compatible indexer. [Network settings and outage behavior](docs/workflows.md#network-endpoints-and-backend-outages)
-
-## Judge walkthrough
-
-Start with the [three scheduled Mainnet buys](#one-scheduled-buy-workflow-three-utc-dates). Then open the **1.20 USDC → 0.20 USDC** income sweep on Unichain Mainnet to try the same recipe yourself. From the proof, follow **Try the income sweep** to open the Testnet recipe or **See the second branch on Testnet** to compare the smaller payout. You can inspect receipts and try the simulator without a wallet. [Inspect live demo](https://rulebook-chi.vercel.app/runs/0xe29576b69d1aa9edcd1cb9dd69b1bb1c530c107c430581e2ff6aa0572078f7ca?network=mainnet) · [Video walkthrough](docs/demo/README.md)
-
-1. Choose **New workflow → Income sweep** on **Unichain Sepolia**. Set the minimum payment to **1 USDC** and the payout to **0.20 USDC**. Set the smaller payment threshold to **0.25 USDC** and its payout to **0.05 USDC**. Enter a recipient address you control and choose **Open in builder**. [Testnet builder](https://rulebook-chi.vercel.app/workflows/new?network=testnet)
-2. Open **Test** in the builder inspector. Try **1.20 USDC** to see the **0.20 USDC** payout, **0.60 USDC** to see the **0.05 USDC** payout, and **0.10 USDC** to see no dispatch. Watch the canvas highlight the path for each payment. [Simulator](#test-this-workflow)
-3. Set a **1 USDC** weekly budget in **Workflow settings**. Open **Review workflow** and check the recipient, settlement network, **0.20 USDC** per-run cap, and weekly budget. [Approval review screenshot](docs/demo/stills/approval-review.webp)
-
-To run the sweep yourself, connect a wallet and follow the testnet funding and authorization guide. [Run your first income sweep](docs/workflows.md#run-your-first-income-sweep)
-
-<p align="center"><img src="docs/demo/stills/income-sweep-canvas.webp" alt="Rulebook income sweep canvas showing amount-based branches for a Vault payment." width="100%"></p>
 
 ## Leave the rule running
 
@@ -251,13 +249,13 @@ npm run dev
 
 ## Verification
 
-The standard suites passed **690 test cases** in local verification. The total uses Foundry’s reported results, which count the six invariant checks as one campaign, and excludes the opt-in Mainnet fork suite.
+The standard suites passed **692 test cases** in local verification. The total uses Foundry’s reported results, which count the six invariant checks as one campaign, and excludes the opt-in Mainnet fork suite.
 
 | Suite      | Cases | What it checks                                                                                                                                                                              | Run from the repository root |
 | ---------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | Foundry    |   196 | Trigger dispatch, Vault authorization, replay protection, settlement, and weekly budgets. [Contract tests](contracts/test/)                                                                 | `npm test -w contracts`      |
 | Vitest     |   402 | 65 shared cases for recipes, simulation, and program encoding, 171 backend cases for indexing and proof reads, and 166 frontend cases for builder and workspace behavior.                   | `npm test`                   |
-| Playwright |    92 | Runs Chromium on a local Anvil setup for onboarding, building and simulating a workflow, inspecting execution proof, and using the app during an API outage. [Browser tests](frontend/e2e/) | `npx playwright test`        |
+| Playwright |    94 | Runs Chromium on a local Anvil setup for onboarding, building and simulating a workflow, inspecting execution proof, and using the app during an API outage. [Browser tests](frontend/e2e/) | `npx playwright test`        |
 
 Run `npm run verify` for the full repository gate, including Solidity coverage. To focus on what judges see in the walkthrough, run the simulator and verification browser specs.
 

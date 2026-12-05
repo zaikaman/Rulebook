@@ -245,6 +245,7 @@ Use `LatencyBar` for labeled cross-chain timing. Use `RunProofPanel` and `RunPro
 for wallet-free proof links with network, status, and timing metadata.
 
 In the run proof, present receipt-backed payout amounts and recipients with `FactList`.
+Place the payout facts and any action for trying the workflow before the run identifiers.
 Show **Chain clocks disagree** in place of the duration chart when the reported block
 timestamps put a later stage before an earlier one. Keep the individual receipt links available.
 
@@ -252,3 +253,7 @@ The workflow inspector shows the live dry-run result before its controls. A sche
 scenario inputs opens directly on the result and actions. Use `Button` for examples that change
 the scenario, `Field` for editable values, and `FactList` for spending limits. Keep the branch
 highlight paired with the written result so it can be followed without relying on color.
+
+The public income sweep preview opens in the simulator. On narrow screens, put the simulator
+before the read-only canvas. Use `LinkButton` for navigation that should look like an action
+button, such as opening the preview from a proof or switching to the program review.

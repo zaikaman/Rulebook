@@ -3,6 +3,62 @@ import { expect, test } from '@playwright/test';
 import { FIXTURE_FRONTEND_URL } from './fixtureConfig';
 
 for (const width of [1440, 390]) {
+  test(`opens the published income sweep preview without entering a draft at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`${FIXTURE_FRONTEND_URL}/workflows/preview/income-sweep?network=testnet`);
+
+    const simulator = page.getByRole('region', { name: 'Workflow simulator' });
+    const presets = simulator.getByRole('group', { name: 'Example scenarios' });
+    const verdict = simulator.getByRole('status');
+    const actions = simulator.getByLabel('Simulated actions');
+    const canvas = page.getByLabel('Workflow diagram');
+    await expect(simulator.getByRole('heading', { name: 'Test this workflow' })).toBeInViewport();
+    await expect(verdict).toContainText('Would send 0.2 USDC');
+    await expect(verdict).toBeInViewport();
+    await expect(actions).toContainText('0.2 USDC');
+    await expect(
+      canvas.locator('.workflow-node-card[data-matched="true"]', { hasText: '0.2 USDC' }),
+    ).toBeVisible();
+
+    await presets.getByRole('button', { name: /Middle/ }).click();
+    await expect(verdict).toContainText('Would send 0.05 USDC');
+    await expect(actions).toContainText('0.05 USDC');
+    await expect(
+      canvas.locator('.workflow-node-card[data-matched="true"]', { hasText: '0.05 USDC' }),
+    ).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath(`public-income-sweep-${width}.png`),
+      animations: 'disabled',
+    });
+
+    await presets.getByRole('button', { name: /Small/ }).click();
+    await expect(verdict).toContainText('No callback requested.');
+    await expect(
+      canvas.locator('.workflow-node-card[data-matched="true"]', { hasText: 'Do nothing' }),
+    ).toBeVisible();
+
+    await page.getByRole('link', { name: 'Review workflow' }).click();
+    const review = page.getByRole('heading', { name: 'Program review' });
+    await expect(review).toBeVisible();
+    await expect(page.getByText('0.2 USDC · 0 WETH', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 USDC · WETH unlimited', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /activate/i })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Back to simulator' }).click();
+    await expect(verdict).toContainText('No callback requested.');
+    expect(
+      await page.evaluate(() =>
+        Object.keys(localStorage).filter((key) => key.startsWith('rulebook-v2-draft:')),
+      ),
+    ).toEqual([]);
+
+    await page.goto(
+      `${FIXTURE_FRONTEND_URL}/workflows/preview/income-sweep?review=1&network=testnet`,
+    );
+    await expect(review).toBeVisible();
+  });
+
   test(`simulates all three income sweep outcomes and highlights the exact path at ${width}px`, async ({
     page,
   }, testInfo) => {

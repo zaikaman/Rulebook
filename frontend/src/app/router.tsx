@@ -26,6 +26,9 @@ import '../styles/app.css';
 const WorkflowBuilderV2 = lazy(async () => ({
   default: (await import('../workflows/BuilderV2.js')).WorkflowBuilderV2,
 }));
+const IncomeSweepPreview = lazy(async () => ({
+  default: (await import('../workflows/IncomeSweepPreview.js')).IncomeSweepPreview,
+}));
 const WorkflowEditRouteV2 = lazy(async () => ({
   default: (await import('../workflows/BuilderV2.js')).WorkflowEditRouteV2,
 }));
@@ -183,6 +186,7 @@ export function AppRouter() {
             <Route path="account/funds" element={<WorkflowAccountFundsRoute />} />
             <Route path="workflows" element={<WorkflowsRouteV2 />} />
             <Route path="workflows/new" element={<WorkflowBuilderV2 />} />
+            <Route path={appRoutes.incomeSweepPreview} element={<IncomeSweepPreview />} />
             <Route path="workflows/:id" element={<WorkflowDetailRouteV2 />} />
             <Route path="workflows/:id/edit" element={<WorkflowEditRouteV2 />} />
             <Route path="activity" element={<WorkflowActivityRouteV2 />} />

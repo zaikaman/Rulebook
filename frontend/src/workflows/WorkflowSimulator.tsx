@@ -129,6 +129,7 @@ export function WorkflowSimulator({
   scenario,
   onScenarioChange,
   result,
+  headline = result.headline,
   initialWeeklySpent,
   onSelectNode,
 }: {
@@ -137,6 +138,7 @@ export function WorkflowSimulator({
   readonly scenario: WorkflowV2DraftScenario;
   readonly onScenarioChange: (next: WorkflowV2DraftScenario) => void;
   readonly result: WorkflowV2SimulationResult;
+  readonly headline?: string;
   readonly initialWeeklySpent?: { readonly usdc: bigint; readonly weth: bigint };
   readonly onSelectNode?: (nodeIndex: number) => void;
 }) {
@@ -249,7 +251,7 @@ export function WorkflowSimulator({
       <div className="workflow-sim-verdict" data-outcome={result.outcome} role="status">
         <div className="workflow-sim-verdict-head">
           <HugeiconsIcon icon={outcomeIcon(result.outcome)} size={17} aria-hidden="true" />
-          <h3 className="workflow-sim-headline">{result.headline}</h3>
+          <h3 className="workflow-sim-headline">{headline}</h3>
         </div>
         {result.outcome !== 'would_execute' && (
           <p className="workflow-sim-detail">{result.detail}</p>
@@ -584,13 +586,9 @@ export function WorkflowSimulator({
         <details className="workflow-sim-section workflow-sim-details">
           <summary>Decision path</summary>
           <ol className="workflow-sim-trace">
-            {result.trace.map((step) => (
-              <li key={step.nodeIndex}>
-                <Button
-                  variant="quiet"
-                  className="workflow-sim-trace-button"
-                  onClick={() => onSelectNode?.(step.nodeIndex)}
-                >
+            {result.trace.map((step) => {
+              const decision = (
+                <>
                   <span className="workflow-sim-trace-top">
                     <span className="workflow-sim-trace-name">
                       <HugeiconsIcon icon={GitBranchIcon} size={13} aria-hidden="true" />
@@ -604,9 +602,25 @@ export function WorkflowSimulator({
                     {step.summary}
                   </span>
                   {step.note && <span className="workflow-sim-trace-note">{step.note}</span>}
-                </Button>
-              </li>
-            ))}
+                </>
+              );
+
+              return (
+                <li key={step.nodeIndex}>
+                  {onSelectNode ? (
+                    <Button
+                      variant="quiet"
+                      className="workflow-sim-trace-button"
+                      onClick={() => onSelectNode(step.nodeIndex)}
+                    >
+                      {decision}
+                    </Button>
+                  ) : (
+                    <div className="grid gap-1 py-1">{decision}</div>
+                  )}
+                </li>
+              );
+            })}
           </ol>
         </details>
       )}

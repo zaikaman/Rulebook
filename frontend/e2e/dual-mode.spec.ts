@@ -133,9 +133,12 @@ test('?network= query parameter scopes the session without mutating localStorage
     /\/runs\/0xfa496fb75cc35521f8bdc9baf81a48ec3553d8a2c60202d889fea014d603f0de\?network=testnet$/,
   );
   await page.reload();
-  await page.getByRole('link', { name: 'Try the income sweep' }).click();
-  await expect(page).toHaveURL(/\/workflows\/new\?recipe=income-sweep&network=testnet$/);
+  const previewLink = page.getByRole('link', { name: 'Try the income sweep' });
+  await expect(previewLink).toBeInViewport();
+  await previewLink.click();
+  await expect(page).toHaveURL(/\/workflows\/preview\/income-sweep\?network=testnet$/);
   await expect(page.getByTestId('network-mode-testnet')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Test this workflow' })).toBeVisible();
 
   expect(pageErrors).toEqual([]);
 });

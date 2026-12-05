@@ -8,6 +8,7 @@ export const appRoutes = {
   create: '/create',
   workflows: '/workflows',
   newWorkflow: '/workflows/new',
+  incomeSweepPreview: '/workflows/preview/income-sweep',
   activity: '/activity',
   runs: '/runs',
   marketplace: '/marketplace',

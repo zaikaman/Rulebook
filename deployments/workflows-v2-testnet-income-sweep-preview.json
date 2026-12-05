@@ -1,0 +1,55 @@
+{
+  "authorizationTransaction": "0x1b14ca8ba45304ace92dfdc3080e8abdd536b83846ac6d79b9fdbc37a6852e39",
+  "programHash": "0xb03e6334f95d82b274a5c28d829da3367f7f4ced5f4aaf4427eed7aef6d4d3bc",
+  "owner": "0xc2500c19c77de23443af5b559a3dadb283dad41c",
+  "vault": "0xb814D7C2246903AAf83767e07EC0660508483c52",
+  "draft": {
+    "title": "Income sweep smoke",
+    "chain": 1301,
+    "originChain": 1301,
+    "trigger": 2,
+    "interval": "",
+    "expires": "",
+    "source": "",
+    "subject": "",
+    "usdcCap": "0.2",
+    "wethCap": "",
+    "usdcWeeklyBudget": "1",
+    "wethWeeklyBudget": "",
+    "slippage": "",
+    "once": false,
+    "root": {
+      "check": 1,
+      "value": "1",
+      "upper": "",
+      "yes": {
+        "steps": [
+          {
+            "kind": 1,
+            "unit": 0,
+            "amount": "0.2",
+            "recipient": "0xC2500C19C77de23443AF5B559a3dADB283DAD41C"
+          }
+        ]
+      },
+      "no": {
+        "check": 1,
+        "value": "0.25",
+        "upper": "",
+        "yes": {
+          "steps": [
+            {
+              "kind": 1,
+              "unit": 0,
+              "amount": "0.05",
+              "recipient": "0xC2500C19C77de23443AF5B559a3dADB283DAD41C"
+            }
+          ]
+        },
+        "no": {
+          "steps": []
+        }
+      }
+    }
+  }
+}

@@ -69,6 +69,8 @@ Run the same command with `--publish` to register each program, disable its subs
 
 ## Run your first income sweep
 
+Try the published Testnet workflow and review its spending limits without a wallet. To activate a sweep with your own recipient, follow the steps below. [Open the income sweep preview](https://rulebook-chi.vercel.app/workflows/preview/income-sweep?network=testnet)
+
 1. Open **Account & Vault** in Testnet mode. On Unichain Sepolia, create and link your Vault to your Lasna Agent. Fund watching credit with testnet lREACT and execution credit with Unichain Sepolia ETH. Check **Workflow costs** for the current suggested reserves. Keep testnet gas in both signing wallets for transactions you send directly.
 2. Open **New workflow → Income sweep**. Select **Unichain Sepolia**. Enter a minimum payment of **1 USDC**, a sweep of **0.20 USDC**, a smaller threshold of **0.25 USDC**, and a smaller sweep of **0.05 USDC**. Use a recipient you control that differs from your Vault. Open the builder.
 3. Set a **1 USDC** weekly budget in the workflow settings. In **Review workflow**, check the thresholds, the recipient, the **0.20 USDC** cap per run, and the weekly budget. Approve the program on Unichain Sepolia, then enable it on Reactive Lasna. Wait for the workflow to show **Waiting for a payment**.
